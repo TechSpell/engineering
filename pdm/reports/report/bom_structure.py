@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -76,7 +76,7 @@ def _createtemplate():
             fileOut.write(u'            <field name="model">mrp.bom</field>\n')
             fileOut.write(u'            <field name="report_type">qweb-pdf</field>\n')
             fileOut.write(u'            <field name="report_name">%s.%s</field>\n' %(thisModuleName,template))
-            fileOut.write(u'            <field name="report_file">%s.%s</field>\n' %(thisModuleName,template))
+#            fileOut.write(u'            <field name="report_file">%s.%s</field>\n' %(thisModuleName,template))
             fileOut.write(u'            <field name="binding_model_id" ref="model_mrp_bom"/> \n')
             fileOut.write(u'            <field name="binding_type">report</field>\n')
             fileOut.write(u'        </record>\n')

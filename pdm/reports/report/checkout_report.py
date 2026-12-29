@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -55,7 +55,7 @@ class report_plm_checkout(models.AbstractModel):
             if len(documentContent)>0:
                 content=documentContent[0]
                 
-        byteString = b"data:application/pdf;base64," + base64.encodebytes(content)
+        byteString = b"data:application/pdf;base64," + base64.encodebytes(content) if content else b''
         return byteString.decode('UTF-8')
 
     def _get_report_values(self, docids, data=None):

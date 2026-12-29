@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -29,12 +29,10 @@ import os
 import base64
 from io import BytesIO
 from reportlab.pdfgen import canvas
-
-from PyPDF2 import PdfFileWriter, PdfFileReader
+from odoo.tools.pdf import PdfFileWriter, PdfFileReader
 
 from odoo  import _
-
-
+  
 def isPdf(fileName):
     if (os.path.splitext(fileName)[1].lower()=='.pdf'):
         return True
@@ -82,7 +80,7 @@ def packDocuments(docRepository,documents,bookCollector):
                 if Flag:
                     page=PdfFileReader(input1)
                     page.strict=False
-                    orientation,paper=paperFormat(page.getPage(0).mediaBox)
+                    orientation,paper=paperFormat(page.get_page(0).mediabox)
                     if(paper==0)  :
                         output0.append((input1,status))
                     elif(paper==1):
@@ -100,7 +98,8 @@ def packDocuments(docRepository,documents,bookCollector):
         bookCollector.addPage(pag, status)
     if bookCollector != None:
         pdf_string = BytesIO()
-        bookCollector.collector.write(pdf_string)
+        if len(bookCollector.collector.pages):
+            bookCollector.collector.write(pdf_string)
         output = pdf_string.getvalue()
         pdf_string.close()
         return (output, 'pdf')
@@ -114,8 +113,8 @@ def paperFormat(_boundingBox):
         paper=4
         clearance = 5
         defaultUSpace=25.4/72.0
-        minX,minY=_boundingBox.lowerLeft
-        maxX,maxY=_boundingBox.upperRight
+        minX,minY=_boundingBox.lower_left
+        maxX,maxY=_boundingBox.upper_right
         deltaX=maxX-minX
         deltaY=maxY-minY
         if deltaX > deltaY:
@@ -159,7 +158,7 @@ class BookCollector(object):
                 Add page number -> True/Fale, Custom Message)
         """
         self.jumpFirst=jumpFirst
-        self.collector=PdfFileWriter()        
+        self.collector = PdfFileWriter()
         self.customTest=customTest
         self.pageCount=1
         self.bottomHeight=bottomHeight
@@ -187,18 +186,18 @@ class BookCollector(object):
     def addPage(self, streamBuffer, status=""):
         if streamBuffer.getbuffer().nbytes>1:
             mainPage=PdfFileReader(streamBuffer)
-            for i in range(0,mainPage.getNumPages()):
-                ipage = mainPage.getPage(i)
+            for i in range(0,mainPage.get_num_pages()):
+                ipage = mainPage.get_page(i)
                 if self.jumpFirst:
                     self.jumpFirst=False
                 else:
-                    numberPagerBuffer=self.getNextPageNumber(ipage.mediaBox, status)
+                    numberPagerBuffer=self.getNextPageNumber(ipage.mediabox, status)
                     numberPageReader=PdfFileReader(numberPagerBuffer)
-                    page0 = numberPageReader.getPage(0)
-                    mainPage.getPage(i).mergePage(page0)
-                self.collector.addPage(ipage)
+                    page0 = numberPageReader.get_page(0)
+                    mainPage.get_page(i).merge_page(page0)
+                self.collector.add_page(ipage)
     
-    def printToFile(self,fileName):  
+    def printToFile(self, fileName):  
         outputStream = open(fileName, "wb")
         self.collector.write(outputStream)
         outputStream.close()

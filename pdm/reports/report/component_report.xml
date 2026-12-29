@@ -6,7 +6,9 @@
             <field name="model">product.product</field>
             <field name="report_type">qweb-html</field>
             <field name="report_name">pdm.one_product_product_pdf</field>
+<!--
             <field name="report_file">pdm.one_product_product_pdf</field>
+-->
             <field name="binding_model_id" ref="model_product_product"/>
             <field name="binding_type">report</field>
         </record>
@@ -15,7 +17,9 @@
             <field name="model">product.product</field>
             <field name="report_type">qweb-html</field>
             <field name="report_name">pdm.all_product_product_pdf</field>
+<!--
             <field name="report_file">pdm.all_product_product_pdf</field>
+-->
             <field name="binding_model_id" ref="model_product_product"/>
             <field name="binding_type">report</field>
         </record>
@@ -24,7 +28,9 @@
             <field name="model">product.product</field>
             <field name="report_type">qweb-html</field>
             <field name="report_name">pdm.product_product_pdf</field>
+<!--
             <field name="report_file">pdm.product_product_pdf</field>
+-->
             <field name="binding_model_id" ref="model_product_product"/>
             <field name="binding_type">report</field>
         </record>
@@ -33,7 +39,9 @@
             <field name="model">product.product</field>
             <field name="report_type">qweb-html</field>
             <field name="report_name">pdm.spare_pdf_all</field>
+<!--
             <field name="report_file">pdm.spare_pdf_all</field>
+-->
             <field name="binding_model_id" ref="model_product_product"/>
             <field name="binding_type">report</field>
         </record>
@@ -42,7 +50,9 @@
             <field name="model">product.product</field>
             <field name="report_type">qweb-html</field>
             <field name="report_name">pdm.spare_pdf_one</field>
+<!--
             <field name="report_file">pdm.spare_pdf_one</field>
+-->
             <field name="binding_model_id" ref="model_product_product"/>
             <field name="binding_type">report</field>
         </record>
@@ -51,7 +61,9 @@
             <field name="model">product.product</field>
             <field name="report_type">qweb-html</field>
             <field name="report_name">pdm.spare_bom_header</field>
+<!--
             <field name="report_file">pdm.spare_bom_header</field>
+-->
             <field name="binding_model_id" ref="model_product_product"/>
             <field name="binding_type">report</field>
         </record>

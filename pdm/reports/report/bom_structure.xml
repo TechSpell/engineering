@@ -11,7 +11,9 @@
             <field name="model">mrp.bom</field>
             <field name="report_type">qweb-pdf</field>
             <field name="report_name">pdm.bom_template_all</field>
+<!--
             <field name="report_file">pdm.bom_template_all</field>
+-->
             <field name="binding_model_id" ref="model_mrp_bom"/> 
             <field name="binding_type">report</field>
         </record>
@@ -20,7 +22,9 @@
             <field name="model">mrp.bom</field>
             <field name="report_type">qweb-pdf</field>
             <field name="report_name">pdm.bom_template_one</field>
+<!--
             <field name="report_file">pdm.bom_template_one</field>
+-->
             <field name="binding_model_id" ref="model_mrp_bom"/> 
             <field name="binding_type">report</field>
         </record>
@@ -29,7 +33,9 @@
             <field name="model">mrp.bom</field>
             <field name="report_type">qweb-pdf</field>
             <field name="report_name">pdm.bom_template_all_sum</field>
+<!--
             <field name="report_file">pdm.bom_template_all_sum</field>
+-->
             <field name="binding_model_id" ref="model_mrp_bom"/> 
             <field name="binding_type">report</field>
         </record>
@@ -38,7 +44,9 @@
             <field name="model">mrp.bom</field>
             <field name="report_type">qweb-pdf</field>
             <field name="report_name">pdm.bom_template_one_sum</field>
+<!--
             <field name="report_file">pdm.bom_template_one_sum</field>
+-->
             <field name="binding_model_id" ref="model_mrp_bom"/> 
             <field name="binding_type">report</field>
         </record>
@@ -47,7 +55,9 @@
             <field name="model">mrp.bom</field>
             <field name="report_type">qweb-pdf</field>
             <field name="report_name">pdm.bom_template_leaves</field>
+<!--
             <field name="report_file">pdm.bom_template_leaves</field>
+-->
             <field name="binding_model_id" ref="model_mrp_bom"/> 
             <field name="binding_type">report</field>
         </record>
@@ -56,7 +66,9 @@
             <field name="model">mrp.bom</field>
             <field name="report_type">qweb-pdf</field>
             <field name="report_name">pdm.bom_template_flat</field>
+ <!--
             <field name="report_file">pdm.bom_template_flat</field>
+ -->
             <field name="binding_model_id" ref="model_mrp_bom"/> 
             <field name="binding_type">report</field>
         </record>

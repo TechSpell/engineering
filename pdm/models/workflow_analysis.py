@@ -3,9 +3,9 @@
 #
 #    ServerPLM, Open Source Product Lifcycle Management System    
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify

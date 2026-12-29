@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -31,7 +31,7 @@ from datetime import datetime
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError
 
-from .common import BOMTYPES, BOMMODES, getListIDs, getCleanList, getListedDatas, \
+from .common import BOMTYPES, BOMMODES, getListIDs, getCleanList, getListedDatas, isNotVoid, \
                     isOldReleased, isAdministrator, isDraft, isAnyReleased, isReleased, isWritable, \
                     isObsoleted, isUnderModify, move_workflow
 
@@ -210,34 +210,36 @@ class plm_component_document_rel(models.Model):
             """)
 
     @api.model
-    def CleanStructure(self, relations=[], default=None):
-        res = []
-        criteria=False
-        rl_to_delete=self
-        for document_id, component_id in relations:
-            latest = (document_id, component_id)
-            if latest in res:
-                continue
-            res.append(latest)
-            if document_id and component_id:
-                criteria=[ ('document_id', '=', document_id), ('component_id', '=', component_id) ]
-            elif document_id:
-                criteria=[ ('document_id', '=', document_id) ]
-            elif component_id:
-                criteria=[ ('component_id', '=', component_id) ]
-            if criteria:
-                rl_to_delete |= self.search(criteria)
-        rl_to_delete.unlink()
+    def CleanStructure(self, request=None, default=None):
+        if isNotVoid(request):
+            relations = request
+            res = []
+            criteria=False
+            rl_to_delete=self
+            for document_id, component_id in relations:
+                latest = (document_id, component_id)
+                if latest in res:
+                    continue
+                res.append(latest)
+                if document_id and component_id:
+                    criteria=[ ('document_id', '=', document_id), ('component_id', '=', component_id) ]
+                elif document_id:
+                    criteria=[ ('document_id', '=', document_id) ]
+                elif component_id:
+                    criteria=[ ('component_id', '=', component_id) ]
+                if criteria:
+                    rl_to_delete |= self.search(criteria)
+            rl_to_delete.unlink()
 
     @api.model
-    def SaveStructure(self, relations=[], level=0, currlevel=0):
+    def SaveStructure(self, request=None, default=None):
         """
             Save Document relations
         """
         ret=False
 
         def cleanStructure(relations):
-            self.CleanStructure(relations=relations)
+            self.CleanStructure(request=relations)
 
         def saveChild(args):
             """
@@ -253,7 +255,8 @@ class plm_component_document_rel(models.Model):
                 ret=True
             return ret
 
-        if relations:      # no relation to save
+        if isNotVoid(request):
+            relations = request
             cleanStructure(relations)
             for relation in relations:
                 ret=saveChild(relation)
@@ -449,30 +452,38 @@ class plm_relation(models.Model):
             return self._getinbom( pid, sid)
 
     @api.model
-    def GetWhereUsed(self, ids=[], default=None):
+    def GetWhereUsed(self, request=None, default=None):
         """
             Return a list of all fathers of a Part (all levels)
         """
-        relDatas = []
-        if len(ids) < 1:
-            return None
-        sid = False
-        if len(ids) > 1:
-            sid = ids[1]
-        oid = ids[0]
-        relDatas.append(oid)
-        relDatas.append(self._implodebom( self._inbomid( oid, sid)))
-        prtDatas = self._getpackdatas( relDatas)
-        return (relDatas, prtDatas, self._getpackreldatas( relDatas, prtDatas))
+        ret = []
+        if isNotVoid(request):
+            ids = request
+            relDatas = []
+            if len(ids) < 1:
+                return None
+            sid = False
+            if len(ids) > 1:
+                sid = ids[1]
+            oid = ids[0]
+            relDatas.append(oid)
+            relDatas.append(self._implodebom( self._inbomid( oid, sid)))
+            prtDatas = self._getpackdatas( relDatas)
+            ret = (relDatas, prtDatas, self._getpackreldatas( relDatas, prtDatas))
+        return ret
 
     @api.model
-    def GetExplose(self, ids=[], default=None):
+    def GetExplose(self, request=None, default=None):
         """
             Returns a list of all children in a Bom (all levels)
         """
-        relDatas = [ids[0], self._explodebom( self._bomid( ids[0]), False)]
-        prtDatas = self._getpackdatas( relDatas)
-        return (relDatas, prtDatas, self._getpackreldatas( relDatas, prtDatas))
+        ret = []
+        if isNotVoid(request):
+            ids = request
+            relDatas = [ids[0], self._explodebom( self._bomid( ids[0]), False)]
+            prtDatas = self._getpackdatas( relDatas)
+            ret = (relDatas, prtDatas, self._getpackreldatas( relDatas, prtDatas))
+        return ret
 
     def _explodebom(self, bomObjects, check=True):
         """
@@ -510,15 +521,18 @@ class plm_relation(models.Model):
         return(output)
 
     @api.model
-    def GetExploseSum(self, ids=[], default=None):
+    def GetExploseSum(self, request=None, default=None):
         """
             Return a list of all children in a Bom taken once (all levels)
         """
-        packed = []
-        
-        relDatas = [ids[0], self._explodebom( self._bomid( ids[0]), True)]
-        prtDatas = self._getpackdatas( relDatas)
-        return (relDatas, prtDatas, self._getpackreldatas( relDatas, prtDatas))
+        ret = []
+        if isNotVoid(request):
+            ids = request
+            packed = []
+            relDatas = [ids[0], self._explodebom( self._bomid( ids[0]), True)]
+            prtDatas = self._getpackdatas( relDatas)
+            ret = (relDatas, prtDatas, self._getpackreldatas( relDatas, prtDatas))
+        return ret
 
     def _implodebom(self, bomObjects):
         """
@@ -553,26 +567,29 @@ class plm_relation(models.Model):
         return (parentIDs)
 
     @api.model
-    def GetWhereUsedSum(self, ids=[], default=None):
+    def GetWhereUsedSum(self, request=None, default=None):
         """
             Return a list of all fathers of a Part (all levels)
         """
-        
-        packed = []
-        relDatas = []
-        if len(ids) < 1:
-            return None
-        sid = False
-        if len(ids) > 1:
-            sid = ids[1]
-        oid = ids[0]
-        relDatas.append(oid)
-        relDatas.append(self._implodebom( self._inbomid( oid, sid)))
-        prtDatas = self._getpackdatas( relDatas)
-        return (relDatas, prtDatas, self._getpackreldatas( relDatas, prtDatas))
+        ret = []
+        if isNotVoid(request):
+            ids = request        
+            packed = []
+            relDatas = []
+            if len(ids) < 1:
+                return None
+            sid = False
+            if len(ids) > 1:
+                sid = ids[1]
+            oid = ids[0]
+            relDatas.append(oid)
+            relDatas.append(self._implodebom( self._inbomid( oid, sid)))
+            prtDatas = self._getpackdatas( relDatas)
+            ret = (relDatas, prtDatas, self._getpackreldatas( relDatas, prtDatas))
+        return ret
 
     @api.model
-    def SaveStructure(self, relations=[], level=0, currlevel=0):
+    def SaveStructure(self, request=None, default=None):
         """
             Save EBom relations
         """
@@ -714,7 +731,8 @@ class plm_relation(models.Model):
                         logging.info("Unable to create a relation for child '{name}' because archived.".format(name=name))
             return ret
 
-        if relations: # no relation to save 
+        if isNotVoid(request):
+            relations = request
             parentName, parentID, _, _, _, _=relations[0]
             toCleanRelations(relations)
             if not toCompute(parentName, relations):
@@ -722,35 +740,39 @@ class plm_relation(models.Model):
         return ret
 
     @api.model
-    def IsChildBom(self, bom_id, typebom=None):
+    def IsChildBom(self, request=None, default=None):
         """
             Checks if a Bom is contained (as Product) as child in another BoM relation.
         """
         ret=False
-
-        if bom_id.bom_line_ids:
-            criteria=[('product_id', '=', bom_id.product_id.id)]
-            if typebom:
-                criteria.append(('type', '=', typebom))
-            if self.env['mrp.bom.line'].search(criteria):
-                ret=ret|True
-        else:
-            ret = True
+        if isNotVoid(request):
+            bom_id = request 
+            typebom = default
+            if bom_id.bom_line_ids:
+                criteria=[('product_id', '=', bom_id.product_id.id)]
+                if typebom:
+                    criteria.append(('type', '=', typebom))
+                if self.env['mrp.bom.line'].search(criteria):
+                    ret=ret|True
+            else:
+                ret = True
         return ret
 
     @api.model
-    def IsChild(self, ids=[], typebom=None):
+    def IsChild(self, request=None, default=None):
         """
             Checks if a Product is child in a BoM relation.
         """
         ret=False
-        
-        for idd in getListIDs(ids):
-            criteria=[('product_id', '=', idd)]
-            if typebom:
-                criteria.append(('type', '=', typebom))
-            if self.env['mrp.bom.line'].search(criteria):
-                ret=ret|True
+        if isNotVoid(request):
+            ids = request 
+            typebom = default
+            for idd in getListIDs(ids):
+                criteria=[('product_id', '=', idd)]
+                if typebom:
+                    criteria.append(('type', '=', typebom))
+                if self.env['mrp.bom.line'].search(criteria):
+                    ret=ret|True
         return ret
 
     def _sumBomWeight(self, bomObj):
@@ -763,26 +785,32 @@ class plm_relation(models.Model):
         return weight
 
     @api.model
-    def RebaseProductWeight(self, parentBomID=[], weight=0.0):
+    def RebaseProductWeight(self, request=None, default=None):
         """
             Evaluates net weight for assembly, based on product ID
         """
-        
-        for bomObj in self.browse( getListIDs(parentBomID)):
-            if bomObj.product_id.engineering_writable:
-                bomObj.product_id.write( {'weight': weight} )
+        weight = 0.0
+        if isNotVoid(request):
+            parentBomID = request 
+            if isNotVoid(default):
+                weight = default
+            for bomObj in self.browse( getListIDs(parentBomID)):
+                if bomObj.product_id.engineering_writable:
+                    bomObj.product_id.write( {'weight': weight} )
 
     @api.model
-    def RebaseBomWeight(self, bomID=[], default=None):
+    def RebaseBomWeight(self, request=None, default=None):
         """
             Evaluates net weight for assembly, based on BoM ID
         """
         
         weight = 0.0
-        for bomId in self.browse( getListIDs(bomID)):
-            if bomId.bom_line_ids:
-                weight = self._sumBomWeight(bomId)
-                super(plm_relation, bomId).write( {'weight': weight} )
+        if isNotVoid(request):
+            bomID = request 
+            for bomId in self.browse( getListIDs(bomID)):
+                if bomId.bom_line_ids:
+                    weight = self._sumBomWeight(bomId)
+                    super(plm_relation, bomId).write( {'weight': weight} )
         return weight
 
     def checkwrite(self, bomIDs):

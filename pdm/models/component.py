@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -34,7 +34,7 @@ from odoo.exceptions import UserError
 from .common import getListIDs, getCleanList, packDictionary, unpackDictionary, getCleanBytesDictionary, \
                     move_workflow, wf_message_post, isVoid, isAdministrator, isWritable, isReleased, \
                     isObsoleted, isUnderModify, isAnyReleased, isDraft, getUpdTime, getUserDelta, \
-                    getInteger
+                    getInteger, isNotVoid
 
 # USED_STATES=[('draft','Draft'),('confirmed','Confirmed'),('released','Released'),('undermodify','UnderModify'),('obsoleted','Obsoleted')]
 # STATEFORRELEASE=['confirmed']
@@ -141,12 +141,13 @@ class plm_component(models.Model):
         return getCleanList(result)
 
     @api.model
-    def RegMessage(self, request=[], default=None):
+    def RegMessage(self, request=None, default=None):
         """
             Registers a message for requested component
         """
-        oid, message = request
-        wf_message_post(self, [oid], body=message)
+        if isNotVoid(request):
+            oid, message = request
+            wf_message_post(self, [oid], body=message)
         return False
 
     def getUserName(self):
@@ -194,126 +195,136 @@ class plm_component(models.Model):
 
     ##  External methods
     @api.model
-    def CleanStructure(self, request=[], default=None):
+    def CleanStructure(self, request=None, default=None):
         """
             Cleans relations having sourceID (in mrp.bom.line)
         """
         ret=False
-        type = "ebom"
-        bomLType = self.env['mrp.bom.line']
-        bomType = self.env['mrp.bom']
-        docType=self.env['plm.document']
-        bl_to_delete = bomLType
-        for parentID, sourceID in request:
-            if not parentID==None:
-                if isWritable(self, parentID):
-                    for bom_id in bomType.search([('type','=',type),('product_id','=',parentID)]):
-                        if not sourceID==None and sourceID:
-                            if docType.IsCheckedOutForMe(sourceID):
-                                for bomLine in bomLType.search([('source_id','=',sourceID),('bom_id','=',bom_id.id)]):
-                                    bl_to_delete |= bomLine
-                            bl_to_delete.unlink()                       # Cleans mrp.bom.lines
-                        if not bom_id.bom_line_ids:
-                            bom_id.unlink()                             # Cleans void mrp.bom
-                    ret = True
+        if isNotVoid(request):
+            type = "ebom"
+            bomLType = self.env['mrp.bom.line']
+            bomType = self.env['mrp.bom']
+            docType=self.env['plm.document']
+            bl_to_delete = bomLType
+            for parentID, sourceID in request:
+                if not parentID==None:
+                    if isWritable(self, parentID):
+                        for bom_id in bomType.search([('type','=',type),('product_id','=',parentID)]):
+                            if not sourceID==None and sourceID:
+                                if docType.IsCheckedOutForMe(sourceID):
+                                    for bomLine in bomLType.search([('source_id','=',sourceID),('bom_id','=',bom_id.id)]):
+                                        bl_to_delete |= bomLine
+                                bl_to_delete.unlink()                       # Cleans mrp.bom.lines
+                            if not bom_id.bom_line_ids:
+                                bom_id.unlink()                             # Cleans void mrp.bom
+                        ret = True
         return ret                          
 
     @api.model
-    def Clone(self, ids=[], default=None):
+    def Clone(self, request=None, default=None):
         """
             Creates a new copy of the component
         """
         default = {}
         exitValues = {}            
-        
-        for tmpObject in self.browse(getListIDs(ids)):
-            note={
-                    'type': 'clone object',
-                    'reason': "Creating new cloned entity starting from '{old}'.".format(old=tmpObject.name),
-                 }
-            self._insertlog(tmpObject.id, note=note)
-            newID = self.copy(tmpObject.id, default)
-            if newID:
-                newEnt = self.browse(newID)
-                exitValues = {
-                              '_id': newID,
-                              'name': newEnt.name,
-                              'engineering_code': newEnt.engineering_code,
-                              'engineering_revision': newEnt.engineering_revision,
-                              'engineering_writable': True,
-                              'state': 'draft',
-                            }
-                break
+        if isNotVoid(request):
+            ids = request
+            for tmpObject in self.browse(getListIDs(ids)):
+                note={
+                        'type': 'clone object',
+                        'reason': "Creating new cloned entity starting from '{old}'.".format(old=tmpObject.name),
+                     }
+                self._insertlog(tmpObject.id, note=note)
+                newID = self.copy(tmpObject.id, default)
+                if newID:
+                    newEnt = self.browse(newID)
+                    exitValues = {
+                                  '_id': newID,
+                                  'name': newEnt.name,
+                                  'engineering_code': newEnt.engineering_code,
+                                  'engineering_revision': newEnt.engineering_revision,
+                                  'engineering_writable': True,
+                                  'state': 'draft',
+                                }
+                    break
         return packDictionary(exitValues)
 
     @api.model
-    def CloneVirtual(self, ids=[], default=None):
+    def CloneVirtual(self, request=None, default=None):
         """
             Creates a "false" new copy of the component.
             Really returns only new values avoiding creation of new object.
         """
         exitValues = {}
         
-        for tmpObject in self.browse(getListIDs(ids)):
-            new_name = "Copy of {name}".format(name=tmpObject.name)
-            exitValues = {
-                          '_id': False,
-                          'name': new_name,
-                          'engineering_code': new_name,
-                          'description': "{desc}".format(desc=tmpObject.description),
-                          'engineering_revision': self._default_rev,
-                          'engineering_writable': True,
-                          'state': 'draft',
-                          }
-            break
+        if isNotVoid(request):
+            ids = request
+            for tmpObject in self.browse(getListIDs(ids)):
+                new_name = "Copy of {name}".format(name=tmpObject.name)
+                exitValues = {
+                              '_id': False,
+                              'name': new_name,
+                              'engineering_code': new_name,
+                              'description': "{desc}".format(desc=tmpObject.description),
+                              'engineering_revision': self._default_rev,
+                              'engineering_writable': True,
+                              'state': 'draft',
+                              }
+                break
         return packDictionary(exitValues)
 
     @api.model
-    def GetUpdated(self, vals=[], default=None):
+    def GetUpdated(self, request=None, default=None):
         """
             Gets Last/Requested revision of given items (by name, revision, update time)
         """
-        partData, attribNames = vals
-        
-        ids = self.GetLatestIds(partData)
-        return packDictionary(self.read(getCleanList(ids), attribNames))
+        ret = None
+        if isNotVoid(request):
+            partData, attribNames = request
+            
+            ids = self.GetLatestIds(partData)
+            ret= packDictionary(self.read(getCleanList(ids), attribNames))
+        return ret
 
     @api.model
-    def BookPartNames(self, vals=[], default=None):
+    def BookPartNames(self, request=None, default=None):
         """
             Books and returns a series of P/N.
         """
         ret = {}
-        indexes, entID, objectName = vals
-        values = [entID, objectName]
-        for idx in indexes:
-            partNo = self.GetStdPartName(values)
-            ret.update({idx : partNo})
+        if isNotVoid(request):
+            indexes, entID, objectName = request
+            values = [entID, objectName]
+            for idx in indexes:
+                partNo = self.GetStdPartName(values)
+                ret.update({idx : partNo})
         return packDictionary(ret)
 
     @api.model
-    def GetStdPartName(self, vals=[], default=None):
+    def GetStdPartName(self, request=None, default=None):
         """
             Gets new P/N reading from entity chosen (taking it from new index on sequence).
         """
         ret=""
-        entID, objectName = vals
-        if entID and objectName:
-            
-            userType=self.env[objectName] if (objectName in self.env) else None
-            if not(userType==None):
-                for objID in userType.browse(getListIDs(entID)):
-                    ret=self.GetNewPNfromSeq(objID.sequence_id)
-                    break
+        if isNotVoid(request):
+            entID, objectName = request
+            if entID and objectName:
+                
+                userType=self.env[objectName] if (objectName in self.env) else None
+                if not(userType==None):
+                    for objID in userType.browse(getListIDs(entID)):
+                        ret=self.GetNewPNfromSeq(objID.sequence_id)
+                        break
         return ret
 
     @api.model
-    def GetNewPNfromSeq(self, seqID=None, default=None):
+    def GetNewPNfromSeq(self, request=None, default=None):
         """
             Gets new P/N from sequence (checks for P/N existence).
         """
         ret=""
-        if seqID:
+        if isNotVoid(request):
+            seqID = request
             count=0
             while ret=="":
                 chkname=self.env['ir.sequence'].browse(seqID.id)._next()
@@ -332,281 +343,277 @@ class plm_component(models.Model):
         return ret
 
     @api.model
-    def GetLatestIds(self, vals=[], default=None):
+    def GetLatestIds(self, request=None, default=None):
         """
             Gets Last/Requested revision of given items (by name, revision, update time)
         """
         ids = []
         
-        for request in vals:
-            criteria = []
-            partName, _, updateDate = request
-            if updateDate:
-                criteria=[('engineering_code', '=', partName), ('write_date', '>', updateDate)]
-            else:
-                criteria=[('engineering_code', '=', partName)]
-
-            criteria += [('active', 'in', [True,False])]
-            partIds = self.search(criteria, order='engineering_revision')
-            if len(partIds) > 0:
-                ids.append(partIds[len(partIds) - 1].id)
+        if isNotVoid(request):
+            for this_request in request:
+                criteria = []
+                partName, _, updateDate = this_request
+                if updateDate:
+                    criteria=[('engineering_code', '=', partName), ('write_date', '>', updateDate)]
+                else:
+                    criteria=[('engineering_code', '=', partName)]
+    
+                criteria += [('active', 'in', [True,False])]
+                partIds = self.search(criteria, order='engineering_revision')
+                if len(partIds) > 0:
+                    ids.append(partIds[len(partIds) - 1].id)
         return getCleanList(ids)
 
     @api.model
-    def GetId(self, request=[], default=None):
+    def GetId(self, request=None, default=None):
         """
             Gets Last/Requested revision of given items (by name, revision, update time)
         """
         idd = False
-        
-        partName, partRev, _ = request
-        criteria = []
-#         partName, partRev, updateDate = request
-#         if updateDate:
-#             if partRev:
-#                 criteria=[('engineering_code', '=', partName), ('engineering_revision', '=', partRev),
-#                                         ('write_date', '>', updateDate)]
-#             else:
-#                 criteria=[('engineering_code', '=', partName), ('write_date', '>', updateDate)]
-#         else:
-#             if partRev:
-#                 criteria=[('engineering_code', '=', partName), ('engineering_revision', '=', partRev)]
-#             else:
-#                 criteria=[('engineering_code', '=', partName)]
-        if isinstance(partRev, int):
-            criteria=[('engineering_code', '=', partName), ('engineering_revision', '=', partRev)]
-        else:
-            criteria=[('engineering_code', '=', partName)]
-        criteria += [('active', 'in', [True,False])]
-        partIds = self.search(criteria, order='engineering_revision')
-        if len(partIds) > 0:
-            idd=partIds[len(partIds) - 1].id
+        if isNotVoid(request):
+            partName, partRev, _ = request
+            criteria = []
+            if isinstance(partRev, int):
+                criteria=[('engineering_code', '=', partName), ('engineering_revision', '=', partRev)]
+            else:
+                criteria=[('engineering_code', '=', partName)]
+            criteria += [('active', 'in', [True,False])]
+            partIds = self.search(criteria, order='engineering_revision')
+            if len(partIds) > 0:
+                idd=partIds[len(partIds) - 1].id
         return idd
 
     @api.model
-    def IsSaveable(self, ids=[], default=None):
+    def IsSaveable(self, request=None, default=None):
         """
             Answers about capability to save requested product
         """
         ret=True
-        
-        for tmpObject in self.browse(getListIDs(ids)):
-            ret=ret and tmpObject._iswritable()
+        if isNotVoid(request):
+            ids = request
+            for tmpObject in self.browse(getListIDs(ids)):
+                ret=ret and tmpObject._iswritable()
         return ret
 
     @api.model
-    def IsRevisable(self, ids=[], default=None):
+    def IsRevisable(self, request=None, default=None):
         """
             Gets if a product is revisable or not.
         """
         ret=False
         
-        for tmpObject in self.browse(getListIDs(ids)):
-            if isAnyReleased(self, tmpObject.id):
-                ret=True
-                break
+        if isNotVoid(request):
+            ids = request
+            for tmpObject in self.browse(getListIDs(ids)):
+                if isAnyReleased(self, tmpObject.id):
+                    ret=True
+                    break
         return ret
 
     @api.model
-    def NewRevision(self, ids=[], default=None):
+    def NewRevision(self, request=None, default=None):
         """
             Creates a new revision of current product
         """
         newID, newIndex = [ False, 0 ]
         
-        thisContext={ 'internal_writing':True, 'new_revision':True, }
-        for tmpObject in self.browse(getListIDs(ids)):
-            latestIDs = self.GetLatestIds( [(tmpObject.engineering_code, tmpObject.engineering_revision, False)] )
-            for oldObject in self.browse(latestIDs):
-                if isAnyReleased(self, oldObject.id):
-                    note={
-                            'type': 'revision process',
-                            'reason': "Creating new revision for '{old}'.".format(old=oldObject.name),
-                         }
-                    self._insertlog(oldObject.id, note=note)
-                    newIndex = self._getNewIndex(oldObject, oldObject.engineering_revision)
-                    default = {
-                                'engineering_writable': False,
-                                'state': 'undermodify',
-                                }
-                    oldObject.with_context(thisContext).write(default)
-                    default={
-                             'name': oldObject.name,
-                             'engineering_revision': newIndex,
-                             'engineering_writable': True,
-                             'state': 'draft',
-                             }
-    
-                    # Creates a new "old revision" object
-                    tmpID = oldObject.with_context(thisContext).copy(default)
-                    if tmpID:
-                        wf_message_post(self, [oldObject.id], body='Created : New Revision.')
-                        newID = tmpID.id
-                        tmpID.write({'name': oldObject.name, })
+        if isNotVoid(request):
+            ids = request
+            thisContext={ 'internal_writing':True, 'new_revision':True, }
+            for tmpObject in self.browse(getListIDs(ids)):
+                latestIDs = self.GetLatestIds( [(tmpObject.engineering_code, tmpObject.engineering_revision, False)] )
+                for oldObject in self.browse(latestIDs):
+                    if isAnyReleased(self, oldObject.id):
                         note={
                                 'type': 'revision process',
-                                'reason': "Created new revision '{index}' for product '{name}'.".format(index=newIndex,name=oldObject.name),
+                                'reason': "Creating new revision for '{old}'.".format(old=oldObject.name),
                              }
-                        self._insertlog(newID, note=note)
-                        oldObject.with_context(thisContext)._copy_productBom(oldObject.id, newID, bomTypes=["normal","spbom"])
-                        tmpID.with_context(thisContext).write( {'name': oldObject.name, } )
-                        note={
-                                'type': 'revision process',
-                                'reason': "Copied BoM to new revision '{index}' for product '{name}'.".format(index=newIndex,name=oldObject.name),
-                             }
-                        self._insertlog(newID, note=note)
-            break
+                        self._insertlog(oldObject.id, note=note)
+                        newIndex = self._getNewIndex(oldObject, oldObject.engineering_revision)
+                        default = {
+                                    'engineering_writable': False,
+                                    'state': 'undermodify',
+                                    }
+                        oldObject.with_context(thisContext).write(default)
+                        default={
+                                 'name': oldObject.name,
+                                 'engineering_revision': newIndex,
+                                 'engineering_writable': True,
+                                 'state': 'draft',
+                                 }
+        
+                        # Creates a new "old revision" object
+                        tmpID = oldObject.with_context(thisContext).copy(default)
+                        if tmpID:
+                            wf_message_post(self, [oldObject.id], body='Created : New Revision.')
+                            newID = tmpID.id
+                            tmpID.write({'name': oldObject.name, })
+                            note={
+                                    'type': 'revision process',
+                                    'reason': "Created new revision '{index}' for product '{name}'.".format(index=newIndex,name=oldObject.name),
+                                 }
+                            self._insertlog(newID, note=note)
+                            oldObject.with_context(thisContext)._copy_productBom(oldObject.id, newID, bomTypes=["normal","spbom"])
+                            tmpID.with_context(thisContext).write( {'name': oldObject.name, } )
+                            note={
+                                    'type': 'revision process',
+                                    'reason': "Copied BoM to new revision '{index}' for product '{name}'.".format(index=newIndex,name=oldObject.name),
+                                 }
+                            self._insertlog(newID, note=note)
+                break
         return (newID, newIndex)
 
     @api.model
-    def CheckProductsToSave(self, request="", default=None):
+    def CheckProductsToSave(self, request=None, default=None):
         """
             Checks if given products has to be saved. 
         """
         listedParts = []
         retValues = {}
-        
-        for part in unpackDictionary(request):
-            part=getCleanBytesDictionary(part)
-            hasSaved = True
-            existingID=False
-            order = None
-            if not('engineering_code' in part):
-                continue
-            if part['engineering_code'] in listedParts:
-                continue
-
-            criteria = []
-            if ('engineering_code' in part) and ('engineering_revision' in part):
-                criteria = [
-                      ('engineering_code', '=', part['engineering_code']),
-                      ('engineering_revision', '=', part['engineering_revision'])
-                    ]
-            elif ('engineering_code' in part) and not('engineering_revision' in part):
+        if isNotVoid(request):
+            for part in unpackDictionary(request):
+                part=getCleanBytesDictionary(part)
+                hasSaved = True
+                existingID=False
+                order = None
+                if not('engineering_code' in part):
+                    continue
+                if part['engineering_code'] in listedParts:
+                    continue
+    
+                criteria = []
+                if ('engineering_code' in part) and ('engineering_revision' in part):
                     criteria = [
-                        ('engineering_code', '=', part['engineering_code'])
-                    ]
-                    order='engineering_revision'
-            criteria += [('active', 'in', [True,False])]
-            existingIDs = self.search( criteria, order=order )
-            if existingIDs:
-                ids=sorted(existingIDs.ids)
-                existingID = ids[len(ids) - 1]
-            if existingID:
-                hasSaved = False
-                objPart = self.browse(existingID)
-                part['engineering_revision']=objPart.engineering_revision
-                if ('_lastupdate' in part) and part['_lastupdate']:
-                    if (getUpdTime(objPart) < datetime.strptime(part['_lastupdate'], '%Y-%m-%d %H:%M:%S')):
-                        if objPart._iswritable():
-                            hasSaved = True
-
-            retValues[part['engineering_code']]={
-                        'componentID':existingID,
-                        'hasSaved':hasSaved}                                                                                              
-            listedParts.append(part['engineering_code'])
+                          ('engineering_code', '=', part['engineering_code']),
+                          ('engineering_revision', '=', part['engineering_revision'])
+                        ]
+                elif ('engineering_code' in part) and not('engineering_revision' in part):
+                        criteria = [
+                            ('engineering_code', '=', part['engineering_code'])
+                        ]
+                        order='engineering_revision'
+                criteria += [('active', 'in', [True,False])]
+                existingIDs = self.search( criteria, order=order )
+                if existingIDs:
+                    ids=sorted(existingIDs.ids)
+                    existingID = ids[len(ids) - 1]
+                if existingID:
+                    hasSaved = False
+                    objPart = self.browse(existingID)
+                    part['engineering_revision']=objPart.engineering_revision
+                    if ('_lastupdate' in part) and part['_lastupdate']:
+                        if (getUpdTime(objPart) < datetime.strptime(part['_lastupdate'], '%Y-%m-%d %H:%M:%S')):
+                            if objPart._iswritable():
+                                hasSaved = True
+    
+                retValues[part['engineering_code']]={
+                            'componentID':existingID,
+                            'hasSaved':hasSaved}                                                                                              
+                listedParts.append(part['engineering_code'])
         return packDictionary(retValues)
 
     @api.model
-    def SaveOrUpdate(self, request=[], default=None):
+    def SaveOrUpdate(self, request=None, default=None):
         """
             Saves or Updates Parts
         """
         listedParts = []
         retValues = {}
-        modelFields=self.env['plm.config.settings'].GetFieldsModel(self._name)
         
-        for part in unpackDictionary(request):
-            part=getCleanBytesDictionary(part)
-            hasSaved = False
-            existingID=False
-            order=None
+        if isNotVoid(request):
+            modelFields=self.env['plm.config.settings'].GetFieldsModel(self._name)
             
-            if not ('engineering_code' in part) or (not 'engineering_revision' in part):
-                part['componentID'] = False
-                part['hasSaved'] = hasSaved
-                continue
-
-            if not ('name' in part) and (('engineering_code' in part) and part['engineering_code']):
-                part['name'] = part['engineering_code'] 
-
-            if (('name' in part) and not(part['name'])) and (('engineering_code' in part) and part['engineering_code']):
-                part['name'] = part['engineering_code'] 
- 
-            if part['engineering_code'] in listedParts:
-                continue
-
-            if not('componentID' in part) or not(part['componentID']):
-                if ('engineering_code' in part) and ('engineering_revision' in part):
-                    criteria = [
-                        ('engineering_code', '=', part['engineering_code']),
-                        ('engineering_revision', '=', part['engineering_revision'])
-                    ]
-                elif ('engineering_code' in part) and not('engineering_revision' in part):
-                    criteria = [
-                        ('engineering_code', '=', part['engineering_code']) 
-                    ]
-                    order = 'engineering_revision'
-                criteria += [('active', 'in', [True,False])]
-                existingIDs = self.search( criteria, order=order)
-                if existingIDs:
-                    ids=sorted(existingIDs.ids)
-                    existingID = ids[len(ids) - 1]
-            else:
-                existingID=part['componentID']
- 
-            lastupdate=datetime.strptime(str(part['_lastupdate']),'%Y-%m-%d %H:%M:%S') if ('_lastupdate' in part) else (datetime.now()+getUserDelta(self))
-            for fieldName in list(set(part.keys()).difference(set(modelFields))):
-                del (part[fieldName])
-            if not existingID:
-                logging.debug("[SaveOrUpdate] Part {name} is creating.".format(name=part['engineering_code']))
-                objectItem=self.with_context({'internal_writing':True}).create(part)
-                if objectItem:
-                    existingID=objectItem.id
-                    hasSaved = True
-            else:
-                objPart = self.browse(existingID)
-                if objPart:
-                    part['name'] = objPart.name
-                    part['engineering_revision']=objPart.engineering_revision
-                    if (getUpdTime(objPart) < lastupdate):
-                        if objPart._iswritable():
-                            logging.debug("[SaveOrUpdate] Part {name}/{revi} is updating.".format(name=part['engineering_code'],revi=part['engineering_revision']))
-                            hasSaved = True
-                            if not objPart.with_context({'internal_writing':False}).write(part):
-                                logging.error("[SaveOrUpdate] Part {name}/{revi} cannot be updated.".format(name=part['engineering_code'],revi=part['engineering_revision']))
-                                hasSaved = False
+            for part in unpackDictionary(request):
+                part=getCleanBytesDictionary(part)
+                hasSaved = False
+                existingID=False
+                order=None
+                
+                if not ('engineering_code' in part) or (not 'engineering_revision' in part):
+                    part['componentID'] = False
+                    part['hasSaved'] = hasSaved
+                    continue
+    
+                if not ('name' in part) and (('engineering_code' in part) and part['engineering_code']):
+                    part['name'] = part['engineering_code'] 
+    
+                if (('name' in part) and not(part['name'])) and (('engineering_code' in part) and part['engineering_code']):
+                    part['name'] = part['engineering_code'] 
+     
+                if part['engineering_code'] in listedParts:
+                    continue
+    
+                if not('componentID' in part) or not(part['componentID']):
+                    if ('engineering_code' in part) and ('engineering_revision' in part):
+                        criteria = [
+                            ('engineering_code', '=', part['engineering_code']),
+                            ('engineering_revision', '=', part['engineering_revision'])
+                        ]
+                    elif ('engineering_code' in part) and not('engineering_revision' in part):
+                        criteria = [
+                            ('engineering_code', '=', part['engineering_code']) 
+                        ]
+                        order = 'engineering_revision'
+                    criteria += [('active', 'in', [True,False])]
+                    existingIDs = self.search( criteria, order=order)
+                    if existingIDs:
+                        ids=sorted(existingIDs.ids)
+                        existingID = ids[len(ids) - 1]
                 else:
-                    logging.error("[SaveOrUpdate] Part {name}/{revi} doesn't exist anymore.".format(name=part['engineering_code'],revi=part['engineering_revision']))
-
-            retValues[part['engineering_code']]={
-                        'componentID':existingID,
-                        'hasSaved':hasSaved}                                                                                              
-            listedParts.append(part['engineering_code'])
+                    existingID=part['componentID']
+     
+                lastupdate=datetime.strptime(str(part['_lastupdate']),'%Y-%m-%d %H:%M:%S') if ('_lastupdate' in part) else (datetime.now()+getUserDelta(self))
+                for fieldName in list(set(part.keys()).difference(set(modelFields))):
+                    del (part[fieldName])
+                if not existingID:
+                    logging.debug("[SaveOrUpdate] Part {name} is creating.".format(name=part['engineering_code']))
+                    objectItem=self.with_context({'internal_writing':True}).create(part)
+                    if objectItem:
+                        existingID=objectItem.id
+                        hasSaved = True
+                else:
+                    objPart = self.browse(existingID)
+                    if objPart:
+                        part['name'] = objPart.name
+                        part['engineering_revision']=objPart.engineering_revision
+                        if (getUpdTime(objPart) < lastupdate):
+                            if objPart._iswritable():
+                                logging.debug("[SaveOrUpdate] Part {name}/{revi} is updating.".format(name=part['engineering_code'],revi=part['engineering_revision']))
+                                hasSaved = True
+                                if not objPart.with_context({'internal_writing':False}).write(part):
+                                    logging.error("[SaveOrUpdate] Part {name}/{revi} cannot be updated.".format(name=part['engineering_code'],revi=part['engineering_revision']))
+                                    hasSaved = False
+                    else:
+                        logging.error("[SaveOrUpdate] Part {name}/{revi} doesn't exist anymore.".format(name=part['engineering_code'],revi=part['engineering_revision']))
+    
+                retValues[part['engineering_code']]={
+                            'componentID':existingID,
+                            'hasSaved':hasSaved}                                                                                              
+                listedParts.append(part['engineering_code'])
         return packDictionary(retValues)
 
     @api.model
-    def QueryLast(self, request=([], []), default=None):
+    def QueryLast(self, request=None, default=None):
         """
             Queries to return values based on columns selected.
         """
         objId = False
         expData = []
-        
-        queryFilter, columns = request
-        if len(columns) < 1:
-            return expData
-        if 'engineering_revision' in queryFilter:
-            del queryFilter['engineering_revision']
-        if not('active' in queryFilter):
-            queryFilter += [('active', 'in', [True,False])]
-        allIDs = self.search(queryFilter, order='engineering_revision')
-        if len(allIDs) > 0:
-            objId = allIDs[len(allIDs) - 1]
-        if objId:
-            tmpData = objId.export_data(columns)
-            if 'datas' in tmpData:
-                expData = tmpData['datas']
+        if isNotVoid(request):
+            queryFilter, columns = request
+            if len(columns) < 1:
+                return expData
+            if 'engineering_revision' in queryFilter:
+                del queryFilter['engineering_revision']
+            if not('active' in queryFilter):
+                queryFilter += [('active', 'in', [True,False])]
+            allIDs = self.search(queryFilter, order='engineering_revision')
+            if len(allIDs) > 0:
+                objId = allIDs[len(allIDs) - 1]
+            if objId:
+                tmpData = objId.export_data(columns)
+                if 'datas' in tmpData:
+                    expData = tmpData['datas']
         return expData
 
     ##  Menu action Methods
@@ -787,7 +794,7 @@ class plm_component(models.Model):
                 return False
         return True
 
-    def ActionUpload(self, request=[], default=None):
+    def ActionUpload(self, request=None, default=None):
         """
             Action to be executed after automatic upload
         """

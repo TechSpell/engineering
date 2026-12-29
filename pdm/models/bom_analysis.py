@@ -34,7 +34,7 @@ class plm_check_bom(models.TransientModel):
     _description = "Products to be checked"
     
     temp_id         =   fields.Many2one ('plm.temporary', index=True,               string='Replace Check',  ondelete='cascade')
-    bom_id          =   fields.Many2one ('mep.bom', index=True,                     string='Bom',            ondelete='cascade')
+    bom_id          =   fields.Many2one ('mrp.bom', index=True,                     string='Bom',            ondelete='cascade')
     part_id         =   fields.Many2one ('product.template', index=True,            string='Father',         ondelete='cascade')
     name            =   fields.Char     (related="part_id.name",                    string="BoM Product",    store=False)
     revision        =   fields.Integer  (related="part_id.engineering_revision",    string="Revision",       store=False)

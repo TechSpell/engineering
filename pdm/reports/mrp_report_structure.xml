@@ -9,13 +9,13 @@
          </xpath>
         <xpath expr="//td[@name='td_mrp_bom']" position="after">
              <td>
-                 <span><a href="#"><t t-esc="data['engineering_revision']"/></a></span>
+                 <span><a href="#"><t t-esc="data.get('engineering_revision')"/></a></span>
              </td>
              <td>
-                 <span><a href="#"><t t-esc="data['state']"/></a></span>
+                 <span><a href="#"><t t-esc="data.get('state')"/></a></span>
              </td>
              <td>
-                 <span><a href="#"><t t-esc="data['description']"/></a></span>
+                 <span><a href="#"><t t-esc="data.get('description')"/></a></span>
              </td>
         </xpath>
         <xpath expr="//td[@name='td_mrp_bom_f']" position="before">

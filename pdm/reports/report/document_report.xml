@@ -7,7 +7,9 @@
             <field name="model">plm.document</field>
             <field name="report_type">qweb-html</field>
             <field name="report_name">pdm.document_pdf</field>
+<!--
             <field name="report_file">pdm.document_pdf</field>
+-->
             <field name="binding_model_id" ref="model_plm_document"/>
             <field name="binding_type">report</field>
         </record>
@@ -16,7 +18,9 @@
             <field name="model">plm.document</field>
             <field name="report_type">qweb-html</field>
             <field name="report_name">pdm.document_structure</field>
+<!--
             <field name="report_file">pdm.document_structure</field>
+-->
             <field name="binding_model_id" ref="model_plm_document"/>
             <field name="binding_type">report</field>
         </record>
@@ -25,7 +29,9 @@
             <field name="model">plm.document</field>
             <field name="report_type">qweb-html</field>
             <field name="report_name">pdm.document_where_used</field>
+<!--
             <field name="report_file">pdm.document_where_used</field>
+-->
             <field name="binding_model_id" ref="model_plm_document"/>
             <field name="binding_type">report</field>
         </record>

@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -40,7 +40,7 @@ from odoo.tools import config as tools_config
 from .common import getListIDs, getCleanList, packDictionary, unpackDictionary, getCleanBytesDictionary, \
                         move_workflow, wf_message_post, isVoid, isAdministrator, isIntegratorUser, isReleased, \
                         isObsoleted, isUnderModify, isAnyReleased, isDraft, isWritable, getUpdTime, getUserDelta, \
-                        getInteger
+                        getInteger, isNotVoid
 
 # To be adequated to plm.component class states
 USED_STATES = [('draft', 'Draft'), ('confirmed', 'Confirmed'), ('released', 'Released'), ('undermodify', 'UnderModify'),
@@ -222,7 +222,7 @@ class plm_document(models.Model):
                     if os.path.exists(filestore):
                         value = open(filestore, 'rb').read()
                 if value and len(value) > 0:
-                    objDoc.datas = base64.encodebytes(value)
+                    objDoc.datas = base64.b64encode(value).decode()
                     result[objDoc.id] = objDoc.datas
                 else:
                     result[objDoc.id] = ''
@@ -383,8 +383,8 @@ class plm_document(models.Model):
         filename = random_name()
         fname = os.path.join(path, flag, filename)
         fobj = open(fname, 'wb')
-        value = base64.b64decode(binvalue)
-        fobj.write(value)
+        value = base64.decodebytes(binvalue)
+        fobj.write(binvalue)
         fobj.close()
         return (os.path.join(flag, filename), len(value))
 
@@ -406,38 +406,40 @@ class plm_document(models.Model):
         return True
 
     @api.model
-    def GetCheckDocumentName(self, request=[], default=None):
+    def GetCheckDocumentName(self, request=None, default=None):
         """
             Gets current document name or a newer one from part name
         """
         ret= ""
-        docName, partName, length=request
-        if docName and partName and length:
-            if self._getDocumentID({'name': docName}):  # Check existence,
-                ret=self.GetNextDocumentName((partName, length))
-            else:
-                ret=docName
+        if isNotVoid(request):
+            docName, partName, length=request
+            if docName and partName and length:
+                if self._getDocumentID({'name': docName}):  # Check existence,
+                    ret=self.GetNextDocumentName((partName, length))
+                else:
+                    ret=docName
             return ret
 
     @api.model
-    def GetNextDocumentName(self, request=[], default=None):
+    def GetNextDocumentName(self, request=None, default=None):
         """
             Gets new document name from a an initial part name
         """
-        ret= ""
-        partName, length=request
-        if partName and length:
-            count=len(self.search([('name', 'like', "{name}-".format(name=partName) + "_"*length )] ))
-            while ret=="":
-                chkname="{name}-%0{length}d".format(name=partName,length=length)%(count)
-                count+=1
-                docuIds = self.search([('name', '=', chkname)] )
-                if (docuIds==None) or (len(docuIds)==0):
-                    ret=chkname
-                if count>1000:
-                    logging.error("GetNextDocumentName : Unable to get a new P/N from sequence '{name}'."\
-                                  .format(name=partName))
-                    break
+        ret = ""
+        if isNotVoid(request):
+            partName, length=request
+            if partName and length:
+                count=len(self.search([('name', 'like', "{name}-".format(name=partName) + "_"*length )] ))
+                while ret == "":
+                    chkname = "{name}-%0{length}d".format(name=partName,length=length)%(count)
+                    count += 1
+                    docuIds = self.search([('name', '=', chkname)] )
+                    if (docuIds==None) or (len(docuIds)==0):
+                        ret = chkname
+                    if count>1000:
+                        logging.error("GetNextDocumentName : Unable to get a new P/N from sequence '{name}'."\
+                                      .format(name=partName))
+                        break
         return ret
 
     def _checkIn(self):
@@ -464,98 +466,110 @@ class plm_document(models.Model):
         return ret
         
     @api.model
-    def CheckIn(self, ids=[], default=None):
+    def CheckIn(self, request=None, default=None):
         """
             Executes Check-In on requested document
         """
-        return self.browse(getListIDs(ids))._checkIn()
+        ret=False
+        if isNotVoid(request):
+            ids = request
+            ret = self.browse(getListIDs(ids))._checkIn()
+        return ret
 
     @api.model
-    def CheckOut(self, request=[], default=None):
+    def CheckOut(self, request=None, default=None):
         """
             Executes Check-In on requested document
         """
-        ids, hostName, pwsPath=request
-        return self.browse(getListIDs(ids))._checkOut(hostName=hostName, pwsPath=pwsPath)
+        ret=False
+        if isNotVoid(request):
+            ids, hostName, pwsPath=request
+            ret = self.browse(getListIDs(ids))._checkOut(hostName=hostName, pwsPath=pwsPath)
+        return ret
 
     @api.model
-    def CheckInRecursive(self, ids=[], default=None):
+    def CheckInRecursive(self, request=None, default=None):
         """
              Executes recursive Check-In starting from requested document.
               Returns list of involved files.
        """
         ret=[]
-        for idDoc,namefile,_,_,_,_ in self.checkAllFiles([getListIDs(ids),[[],[]],False]):
-            if self.CheckIn(idDoc):
-                ret.append(namefile)
+        if isNotVoid(request):
+            ids = request
+            for idDoc,namefile,_,_,_,_ in self.checkAllFiles([getListIDs(ids),[[],[]],False]):
+                if self.CheckIn(idDoc):
+                    ret.append(namefile)
         return getCleanList(ret)
 
     @api.model
-    def CheckOutRecursive(self, request=[], default=None):
+    def CheckOutRecursive(self, request=None, default=None):
         """
              Executes recursive Check-Out starting from requested document.
               Returns list of involved files.
        """
         ret=[]
-        ids, hostName, pwsPath=request
-        for idDoc,namefile,_,_,_,_ in self.checkAllFiles([getListIDs(ids),[[],[]],False]):
-            if self.CheckOut([idDoc, hostName, pwsPath]):
-                ret.append(namefile)
+        if isNotVoid(request):
+            ids, hostName, pwsPath=request
+            for idDoc,namefile,_,_,_,_ in self.checkAllFiles([getListIDs(ids),[[],[]],False]):
+                if self.CheckOut([idDoc, hostName, pwsPath]):
+                    ret.append(namefile)
         return getCleanList(ret)
 
     @api.model
-    def IsSaveable(self, ids=[], default=None):
+    def IsSaveable(self, request=None, default=None):
         """
             Answers about capability to save requested document
         """
         ret=True
-        
-        for tmpObject in self.browse(getListIDs(ids)):
-            ret=ret and tmpObject._iswritable()
+        if isNotVoid(request):
+            ids = request        
+            for tmpObject in self.browse(getListIDs(ids)):
+                ret=ret and tmpObject._iswritable()
         return ret
 
     @api.model
-    def IsRevisable(self, ids=[], default=None):
+    def IsRevisable(self, request=None, default=None):
         """
             Answers about capability to create a new revision of current document
         """
         ret=False
-        
-        for tmpObject in self.browse(getListIDs(ids)):
-            if isAnyReleased(self, tmpObject.id):
-                ret=True
-                break
+        if isNotVoid(request):
+            ids = request
+            for tmpObject in self.browse(getListIDs(ids)):
+                if isAnyReleased(self, tmpObject.id):
+                    ret=True
+                    break
         return ret
 
     @api.model
-    def GetProductRelated(self, request=[], default=None):
+    def GetProductRelated(self, request=None, default=None):
         """
-            Get Product related to this document
+            Gets Product related to this document
         """
         product_id=None
-        ids, latest, editor, propNames=request
-        prodType=self.env['product.product']
-        for oldObject in self.browse(getListIDs(ids)):
-            for linked_product_id in oldObject.linkedcomponents:
-                if latest:
-                    product_ids=prodType.GetLatestIds( [(linked_product_id.name, False, False)] )
-                    if product_ids and len(product_ids)>0:
-                        product_id=prodType.browse(product_ids[0])
-                else:
-                    product_id=linked_product_id
-                break
-        if product_id:
-            newID=product_id.id
-            newIndex=product_id.engineering_revision
-            properties=self.env['plm.config.settings'].GetValuesByID((product_id, editor, propNames))
-            ret=((newID, newIndex), properties)
-        else:
-            ret=[(False, False),packDictionary({})]
-
+        if isNotVoid(request):
+            ids, latest, editor, propNames=request
+            prodType=self.env['product.product']
+            for oldObject in self.browse(getListIDs(ids)):
+                for linked_product_id in oldObject.linkedcomponents:
+                    if latest:
+                        product_ids=prodType.GetLatestIds( [(linked_product_id.name, False, False)] )
+                        if product_ids and len(product_ids)>0:
+                            product_id=prodType.browse(product_ids[0])
+                    else:
+                        product_id=linked_product_id
+                    break
+            if product_id:
+                newID=product_id.id
+                newIndex=product_id.engineering_revision
+                properties=self.env['plm.config.settings'].GetValuesByID((product_id, editor, propNames))
+                ret=((newID, newIndex), properties)
+            else:
+                ret=[(False, False),packDictionary({})]
         return ret
 
     @api.model
-    def GetDocumentAndProductRelated(self, request=[], default=None):
+    def GetDocumentAndProductRelated(self, request=None, default=None):
         """
             Get Product related to this document
         """
@@ -563,164 +577,170 @@ class plm_document(models.Model):
         properties = {}
         product_id = None
         document_id = None
-        ids, latest, editor, docNames, propNames=request
-        prodType=self.env['product.product']
-        for document_id in self.browse(getListIDs(ids)):
-            for linked_product_id in document_id.linkedcomponents:
-                if latest:
-                    product_ids=prodType.GetLatestIds( [(linked_product_id.name, False, False)] )
-                    if product_ids and len(product_ids)>0:
-                        product_id=prodType.browse(product_ids[0])
-                else:
-                    product_id=linked_product_id
-                break
-        if document_id:
-            docproperties = self.env['plm.config.settings'].GetValuesByID((document_id, editor, docNames))
-        if product_id:
-            properties = self.env['plm.config.settings'].GetValuesByID((product_id, editor, propNames))
-            
-        ret = (properties,docproperties)
+        if isNotVoid(request):
+            ids, latest, editor, docNames, propNames=request
+            prodType=self.env['product.product']
+            for document_id in self.browse(getListIDs(ids)):
+                for linked_product_id in document_id.linkedcomponents:
+                    if latest:
+                        product_ids=prodType.GetLatestIds( [(linked_product_id.name, False, False)] )
+                        if product_ids and len(product_ids)>0:
+                            product_id=prodType.browse(product_ids[0])
+                    else:
+                        product_id=linked_product_id
+                    break
+            if document_id:
+                docproperties = self.env['plm.config.settings'].GetValuesByID((document_id, editor, docNames))
+            if product_id:
+                properties = self.env['plm.config.settings'].GetValuesByID((product_id, editor, propNames))
+                
+        ret = (properties, docproperties)
         return ret
 
     @api.model
-    def NewRevision(self, request=[], default=None):
+    def NewRevision(self, request=None, default=None):
         """
             Creates a new revision of the document
         """
         newID = False
         newIndex = 0
-        ids, hostName, pwsPath=request
-        thisContext={ 'internal_writing':True, 'new_revision':True, }        
-        for tmpObject in self.browse(getListIDs(ids)):
-            latestIDs = self.GetLatestIds([(tmpObject.name, tmpObject.revisionid, False)] )
-            for oldObject in self.browse(latestIDs):
-                if isAnyReleased(self, oldObject.id):
-                    note={
-                            'type': 'revision process',
-                            'reason': "Creating new revision for '{old}'.".format(old=oldObject.name),
-                         }
-                    self._insertlog(oldObject.id, note=note)
-                    move_workflow(self, [oldObject.id], 'modify', 'undermodify')
-                    newIndex = self._getNewIndex(oldObject, oldObject.revisionid)
-                    default = {
-                                'name': oldObject.name,
-                                'revisionid': newIndex,
-                                'minorrevision':"A",
-                                'writable': True,
-                                'state': 'draft',
-                                'linkedcomponents': [(5,)],  # Clean attached products for new revision object
-                               }
-                    tmpID = oldObject.with_context(thisContext).copy(default)
-                    if tmpID!=None:
-                        wf_message_post(self, [oldObject.id], body='Created : New Revision.')
-                        newID = tmpID.id
+        if isNotVoid(request):
+            ids, hostName, pwsPath=request
+            thisContext={ 'internal_writing':True, 'new_revision':True, }        
+            for tmpObject in self.browse(getListIDs(ids)):
+                latestIDs = self.GetLatestIds([(tmpObject.name, tmpObject.revisionid, False)] )
+                for oldObject in self.browse(latestIDs):
+                    if isAnyReleased(self, oldObject.id):
                         note={
                                 'type': 'revision process',
-                                'reason': "Created new revision '{index}' for document '{name}'.".format(index=newIndex,name=oldObject.name),
+                                'reason': "Creating new revision for '{old}'.".format(old=oldObject.name),
                              }
-                        self._insertlog(newID, note=note)
-                        self.CheckOut([[newID], hostName, pwsPath])             # Take in Check-Out the new Document revision.
-                        self._copy_DocumentBom(oldObject.id, newID)
-                        self._cleanComponentLinks([(newID,False)])
-                        tmpID.with_context(thisContext).write(default)
-                        note={
-                                'type': 'revision process',
-                                'reason': "Copied Document Relations to new revision '{index}' for document '{name}'.".format(index=newIndex,name=oldObject.name),
-                             }
-                        self._insertlog(newID, note=note)
-            break
+                        self._insertlog(oldObject.id, note=note)
+                        move_workflow(self, [oldObject.id], 'modify', 'undermodify')
+                        newIndex = self._getNewIndex(oldObject, oldObject.revisionid)
+                        default = {
+                                    'name': oldObject.name,
+                                    'revisionid': newIndex,
+                                    'minorrevision':"A",
+                                    'writable': True,
+                                    'state': 'draft',
+                                    'linkedcomponents': [(5,)],  # Clean attached products for new revision object
+                                   }
+                        tmpID = oldObject.with_context(thisContext).copy(default)
+                        if tmpID!=None:
+                            wf_message_post(self, [oldObject.id], body='Created : New Revision.')
+                            newID = tmpID.id
+                            note={
+                                    'type': 'revision process',
+                                    'reason': "Created new revision '{index}' for document '{name}'.".format(index=newIndex,name=oldObject.name),
+                                 }
+                            self._insertlog(newID, note=note)
+                            self.CheckOut([[newID], hostName, pwsPath])             # Take in Check-Out the new Document revision.
+                            self._copy_DocumentBom(oldObject.id, newID)
+                            self._cleanComponentLinks([(newID,False)])
+                            tmpID.with_context(thisContext).write(default)
+                            note={
+                                    'type': 'revision process',
+                                    'reason': "Copied Document Relations to new revision '{index}' for document '{name}'.".format(index=newIndex,name=oldObject.name),
+                                 }
+                            self._insertlog(newID, note=note)
+                break
         return (newID, newIndex)
 
     @api.model
-    def NewMinorRevision(self, request=[], default=None):
+    def NewMinorRevision(self, request=None, default=None):
         """
             create a new revision of the document
         """
-        newID=False
-        thisContext={ 'internal_writing':True, 'new_revision':True, }
-        ids, hostName, pwsPath=request
-        for tmpObject in self.browse(ids):
-            latestIDs=self.GetLatestIds([(tmpObject.name,tmpObject.revisionid,False)] )
-            for oldObject in self.browse(latestIDs):
-                if isAnyReleased(self, oldObject.id):
-                    note={
-                            'type': 'minor revision process',
-                            'reason': "Creating new revision for '{old}'.".format(old=oldObject.name),
-                         }
-                    self._insertlog(oldObject.id, note=note)
-                    move_workflow(self, [oldObject.id], 'modify', 'undermodify')
-                    newminor=getnewminor(oldObject.minorrevision)
-                    default={
-                            'name':oldObject.name,
-                            'revisionid':int(oldObject.revisionid),
-                            'minorrevision':newminor,
-                            'datas':oldObject.datas,
-                            'res_id':oldObject.id,
-                            'writable':True,
-                            'state':'draft',
-                    }
-                    tmpID=oldObject.with_context(thisContext).copy(default)
-                    if tmpID!=None:
-                        wf_message_post(self, [oldObject.id], body='Created : New Minor Revision.')
-                        newID = tmpID.id
+        newID = False
+        default = {'revisionid':0, 'minorrevision':'A'}
+        if isNotVoid(request):
+            thisContext={ 'internal_writing':True, 'new_revision':True, }
+            ids, hostName, pwsPath=request
+            for tmpObject in self.browse(ids):
+                latestIDs=self.GetLatestIds([(tmpObject.name,tmpObject.revisionid,False)] )
+                for oldObject in self.browse(latestIDs):
+                    if isAnyReleased(self, oldObject.id):
                         note={
                                 'type': 'minor revision process',
-                                'reason': "Created new minor revision '{index}' for '{old}'.".format(index=newminor,old=oldObject.name),
+                                'reason': "Creating new revision for '{old}'.".format(old=oldObject.name),
                              }
-                        self._insertlog(newID, note=note)
-                        self.CheckOut([[newID], hostName, pwsPath])             # Take in Check-Out the new Document revision.
-                        self._copy_DocumentBom(oldObject.id, newID)
-                        self._cleanComponentLinks([(newID,False)])
-                        tmpID.with_context(thisContext).write(default)
-            break
+                        self._insertlog(oldObject.id, note=note)
+                        move_workflow(self, [oldObject.id], 'modify', 'undermodify')
+                        newminor=getnewminor(oldObject.minorrevision)
+                        default={
+                                'name':oldObject.name,
+                                'revisionid':int(oldObject.revisionid),
+                                'minorrevision':newminor,
+                                'datas':oldObject.datas,
+                                'res_id':oldObject.id,
+                                'writable':True,
+                                'state':'draft',
+                        }
+                        tmpID=oldObject.with_context(thisContext).copy(default)
+                        if tmpID!=None:
+                            wf_message_post(self, [oldObject.id], body='Created : New Minor Revision.')
+                            newID = tmpID.id
+                            note={
+                                    'type': 'minor revision process',
+                                    'reason': "Created new minor revision '{index}' for '{old}'.".format(index=newminor,old=oldObject.name),
+                                 }
+                            self._insertlog(newID, note=note)
+                            self.CheckOut([[newID], hostName, pwsPath])             # Take in Check-Out the new Document revision.
+                            self._copy_DocumentBom(oldObject.id, newID)
+                            self._cleanComponentLinks([(newID,False)])
+                            tmpID.with_context(thisContext).write(default)
+                break
         return (newID, default['revisionid'], default['minorrevision']) 
 
     @api.model
-    def Clone(self, request=[], default=None):
+    def Clone(self, request=None, default=None):
         """
              Creates a new copy of the document
        """
         exitValues = {}
-        ids, hostName, pwsPath, default=request
-        for tmpObject in self.browse(getListIDs(ids)):
-            note={
-                    'type': 'clone object',
-                    'reason': "Creating new cloned entity starting from '{old}'.".format(old=tmpObject.name),
-                 }
-            self._insertlog(tmpObject.id, note=note)
-            tmpID=tmpObject.with_context({'internal_writing':True}).copy(default)
-            if tmpID!=None:
-                newID = tmpID.id
-                exitValues = {
-                            '_id': newID,
-                            'name': "Copy of {name}".format(name=tmpID.name),
-                            'revisionid': self._default_rev,
-                            'minorrevision':"A",
-                            'writable': True,
-                            'state': 'draft',
-                            }
-                wf_message_post(self, [newID], body="Cloned : starting from '{name}-{rev}'.".format(name=tmpID.name, rev=tmpID.revisionid))
-                self.CheckOut([[newID], hostName, pwsPath])             # Take in Check-Out the new Document revision.
-                break
+        if isNotVoid(request):
+            ids, hostName, pwsPath, default=request
+            for tmpObject in self.browse(getListIDs(ids)):
+                note={
+                        'type': 'clone object',
+                        'reason': "Creating new cloned entity starting from '{old}'.".format(old=tmpObject.name),
+                     }
+                self._insertlog(tmpObject.id, note=note)
+                tmpID=tmpObject.with_context({'internal_writing':True}).copy(default)
+                if tmpID!=None:
+                    newID = tmpID.id
+                    exitValues = {
+                                '_id': newID,
+                                'name': "Copy of {name}".format(name=tmpID.name),
+                                'revisionid': self._default_rev,
+                                'minorrevision':"A",
+                                'writable': True,
+                                'state': 'draft',
+                                }
+                    wf_message_post(self, [newID], body="Cloned : starting from '{name}-{rev}'.".format(name=tmpID.name, rev=tmpID.revisionid))
+                    self.CheckOut([[newID], hostName, pwsPath])             # Take in Check-Out the new Document revision.
+                    break
         return packDictionary(exitValues)
 
     @api.model
-    def CloneVirtual(self, ids=[], default={}):
+    def CloneVirtual(self, request=None, default={}):
         """
             Creates a false new copy of the document
         """
         exitValues = {}
-        
-        for tmpObject in self.browse(getListIDs(ids)):
-            new_name = "Copy of {name}".format(name=tmpObject.name)
-            exitValues['_id'] = False
-            exitValues['name'] = new_name
-            exitValues['revisionid'] = self._default_rev
-            exitValues['writable'] = True
-            exitValues['state'] = 'draft'
-            exitValues['store_fname'] = ""
-            exitValues['file_size'] = 0
-            break
+        if isNotVoid(request):
+            ids = request
+            for tmpObject in self.browse(getListIDs(ids)):
+                new_name = "Copy of {name}".format(name=tmpObject.name)
+                exitValues['_id'] = False
+                exitValues['name'] = new_name
+                exitValues['revisionid'] = self._default_rev
+                exitValues['writable'] = True
+                exitValues['state'] = 'draft'
+                exitValues['store_fname'] = ""
+                exitValues['file_size'] = 0
+                break
         return packDictionary(exitValues)
 
     def getDocumentID(self, document):
@@ -786,147 +806,150 @@ class plm_document(models.Model):
         return existingID
 
     @api.model
-    def CheckDocumentsToSave(self, documents="", default=None):
+    def CheckDocumentsToSave(self, request=None, default=None):
         """
             Save or Update Documents
         """
         retValues = {}
-        
         listedDocuments=[]
         fullNamePath='full_file_name'
-        for document in unpackDictionary(documents):
-            document=getCleanBytesDictionary(document)
-            hasSaved = True
-            hasCheckedOut=True
-            existingID=False
-
-            if not (fullNamePath in document) or not document[fullNamePath]:
-                continue
-
-            if not ('name' in document):
-#               These statements can cover document already saved without document data
-                filename=getFileName(document[fullNamePath])
-                document['name']=filename
-
-            if document['name'] in listedDocuments:
-                continue
-
-            existingID=self.getDocumentID(document)
-
-            if existingID:
-                hasSaved = False
-                hasCheckedOut=self._is_checkedout_for_me(existingID)
-                if hasCheckedOut:
-                    objDocument = self.browse(existingID)
-                    if ('_lastupdate' in document) and document['_lastupdate']:
-                        lastupdate=datetime.strptime(str(document['_lastupdate']),'%Y-%m-%d %H:%M:%S')
-                        timedb=getUpdTime(objDocument)
-                        logging.debug("CheckDocumentsToSave : time db : {timedb} time file : {timefile}".format(timedb=timedb.strftime('%Y-%m-%d %H:%M:%S'), timefile=document['_lastupdate']))
-                        if objDocument._iswritable() and timedb < lastupdate:
+        if isNotVoid(request):
+            documents = request
+            for document in unpackDictionary(documents):
+                document=getCleanBytesDictionary(document)
+                hasSaved = True
+                hasCheckedOut=True
+                existingID=False
+    
+                if not (fullNamePath in document) or not document[fullNamePath]:
+                    continue
+    
+                if not ('name' in document):
+    #               These statements can cover document already saved without document data
+                    filename=getFileName(document[fullNamePath])
+                    document['name']=filename
+    
+                if document['name'] in listedDocuments:
+                    continue
+    
+                existingID=self.getDocumentID(document)
+    
+                if existingID:
+                    hasSaved = False
+                    hasCheckedOut=self._is_checkedout_for_me(existingID)
+                    if hasCheckedOut:
+                        objDocument = self.browse(existingID)
+                        if ('_lastupdate' in document) and document['_lastupdate']:
+                            lastupdate=datetime.strptime(str(document['_lastupdate']),'%Y-%m-%d %H:%M:%S')
+                            timedb=getUpdTime(objDocument)
+                            logging.debug("CheckDocumentsToSave : time db : {timedb} time file : {timefile}".format(timedb=timedb.strftime('%Y-%m-%d %H:%M:%S'), timefile=document['_lastupdate']))
+                            if objDocument._iswritable() and timedb < lastupdate:
+                                hasSaved = True
+                    if ('CADComponentID' in document):
+                        #TODO: To be inserted other references to manage the file as attached and no more.
+                        if(document['CADComponentID'] in ['ROOTCFG',]):
                             hasSaved = True
+                            hasCheckedOut = True                        # Managed as SolidEdge cfg files.
+    
+                retValues[getFileName(document[fullNamePath])]={
+                            'hasCheckedOut':hasCheckedOut,
+                            'documentID':existingID,
+                            'hasSaved':hasSaved}                                                                                              
+                listedDocuments.append(document['name'])
+        return packDictionary(retValues)
+
+    @api.model
+    def SaveOrUpdate(self, request=None, default=None):
+        """
+            Save or Update Documents
+        """
+        retValues = {}
+        listedDocuments=[]
+        if isNotVoid(request):
+            fullNamePath='datas_fname'
+            documents, [hostName,pwsPath] = unpackDictionary(request)
+            modelFields=self.env['plm.config.settings'].sudo().GetFieldsModel(self._name)
+            for document in documents:
+                document=getCleanBytesDictionary(document)
+                hasSaved = False
+                hasCheckedOut=False
+                autocheckout=True
+                existingID=False
+               
+                if not (fullNamePath in document) or not document[fullNamePath]:
+                    continue
+    
+                if not ('name' in document):
+    #               These statements can cover document already saved without document data
+                    filename=getFileName(document[fullNamePath])
+                    document['name']=filename
+    #               These statements can cover document already saved without document data
+     
+                if document['name'] in listedDocuments:
+                    continue
+    
+                if ('documentID' in document) and(int(document['documentID'])>0):
+                    existingID=document['documentID']
+    
                 if ('CADComponentID' in document):
                     #TODO: To be inserted other references to manage the file as attached and no more.
                     if(document['CADComponentID'] in ['ROOTCFG',]):
+                        autocheckout=False                      # Managed as SolidEdge cfg files.
+    
+                lastupdate=datetime.strptime(str(document['_lastupdate']),'%Y-%m-%d %H:%M:%S') if ('_lastupdate' in document) else (datetime.now()+getUserDelta(self))
+                for fieldName in list(set(document.keys()).difference(set(modelFields))):
+                    del (document[fieldName])
+                document['is_integration']=True
+                document['public']=True
+                if not existingID:
+                    logging.debug("[SaveOrUpdate] Document {name} is creating.".format(name=document['name']))
+                    objectItem=self.with_context({'internal_writing':True}).create(document)
+                    if objectItem:
+                        existingID=objectItem.id
+                        if autocheckout:
+                            hasCheckedOut=self.CheckOut([existingID, hostName, pwsPath])
                         hasSaved = True
-                        hasCheckedOut = True                        # Managed as SolidEdge cfg files.
-
-            retValues[getFileName(document[fullNamePath])]={
-                        'hasCheckedOut':hasCheckedOut,
-                        'documentID':existingID,
-                        'hasSaved':hasSaved}                                                                                              
-            listedDocuments.append(document['name'])
-        return packDictionary(retValues)
-
-    @api.model
-    def SaveOrUpdate(self, request=[], default=None):
-        """
-            Save or Update Documents
-        """
-        retValues = {}
-        listedDocuments=[]
-        fullNamePath='datas_fname'
-        documents, [hostName,pwsPath]=unpackDictionary(request)
-        modelFields=self.env['plm.config.settings'].sudo().GetFieldsModel(self._name)
-        for document in documents:
-            document=getCleanBytesDictionary(document)
-            hasSaved = False
-            hasCheckedOut=False
-            autocheckout=True
-            existingID=False
-           
-            if not (fullNamePath in document) or not document[fullNamePath]:
-                continue
-
-            if not ('name' in document):
-#               These statements can cover document already saved without document data
-                filename=getFileName(document[fullNamePath])
-                document['name']=filename
-#               These statements can cover document already saved without document data
- 
-            if document['name'] in listedDocuments:
-                continue
-
-            if ('documentID' in document) and(int(document['documentID'])>0):
-                existingID=document['documentID']
-
-            if ('CADComponentID' in document):
-                #TODO: To be inserted other references to manage the file as attached and no more.
-                if(document['CADComponentID'] in ['ROOTCFG',]):
-                    autocheckout=False                      # Managed as SolidEdge cfg files.
-
-            lastupdate=datetime.strptime(str(document['_lastupdate']),'%Y-%m-%d %H:%M:%S') if ('_lastupdate' in document) else (datetime.now()+getUserDelta(self))
-            for fieldName in list(set(document.keys()).difference(set(modelFields))):
-                del (document[fieldName])
-            document['is_integration']=True
-            document['public']=True
-            if not existingID:
-                logging.debug("[SaveOrUpdate] Document {name} is creating.".format(name=document['name']))
-                objectItem=self.with_context({'internal_writing':True}).create(document)
-                if objectItem:
-                    existingID=objectItem.id
+                else:
                     if autocheckout:
-                        hasCheckedOut=self.CheckOut([existingID, hostName, pwsPath])
-                    hasSaved = True
-            else:
-                if autocheckout:
-                    hasCheckedOut=self._is_checkedout_for_me(existingID)
-                else:
-                    hasCheckedOut=True
-                if hasCheckedOut:
-                    objDocument = self.browse(existingID)
-                    if objDocument:
-                        document['revisionid']=objDocument.revisionid
-                        document['minorrevision']=objDocument.minorrevision
-                        if objDocument._iswritable() and (getUpdTime(objDocument) < lastupdate):
-                            logging.debug("[SaveOrUpdate] Document {name}/{revi} is updating.".format(name=document['name'],revi=document['revisionid']))
-                            hasSaved = True
-                            if not objDocument.with_context({'internal_writing':False}).write(document):
-                                logging.error("[SaveOrUpdate] Document {name}/{revi} cannot be updated.".format(name=document['name'],revi=document['revisionid']))
-                                hasSaved = False
+                        hasCheckedOut=self._is_checkedout_for_me(existingID)
                     else:
-                        logging.error("[SaveOrUpdate] Document {name}/{revi} doesn't exist anymore.".format(name=document['name'],revi=document['revisionid']))
-                else:
-                    userName=self.getUserSign(self.env.uid)
-                    logging.error("[SaveOrUpdate] Document {name}/{revi} was not checked-out for {user}.".format(name=document['name'],revi=document['revisionid'],user=userName))
-   
-            retValues[getFileName(document[fullNamePath])]={
-                        'hasCheckedOut':hasCheckedOut,
-                        'documentID':existingID,
-                        'hasSaved':hasSaved}                                                                                              
-            listedDocuments.append(document['name'])
+                        hasCheckedOut=True
+                    if hasCheckedOut:
+                        objDocument = self.browse(existingID)
+                        if objDocument:
+                            document['revisionid']=objDocument.revisionid
+                            document['minorrevision']=objDocument.minorrevision
+                            if objDocument._iswritable() and (getUpdTime(objDocument) < lastupdate):
+                                logging.debug("[SaveOrUpdate] Document {name}/{revi} is updating.".format(name=document['name'],revi=document['revisionid']))
+                                hasSaved = True
+                                if not objDocument.with_context({'internal_writing':False}).write(document):
+                                    logging.error("[SaveOrUpdate] Document {name}/{revi} cannot be updated.".format(name=document['name'],revi=document['revisionid']))
+                                    hasSaved = False
+                        else:
+                            logging.error("[SaveOrUpdate] Document {name}/{revi} doesn't exist anymore.".format(name=document['name'],revi=document['revisionid']))
+                    else:
+                        userName=self.getUserSign(self.env.uid)
+                        logging.error("[SaveOrUpdate] Document {name}/{revi} was not checked-out for {user}.".format(name=document['name'],revi=document['revisionid'],user=userName))
+       
+                retValues[getFileName(document[fullNamePath])]={
+                            'hasCheckedOut':hasCheckedOut,
+                            'documentID':existingID,
+                            'hasSaved':hasSaved}                                                                                              
+                listedDocuments.append(document['name'])
         return packDictionary(retValues)
 
     @api.model
-    def RegMessage(self, request=[], default=None):
+    def RegMessage(self, request=None, default=None):
         """
             Registers a message for requested document
         """
-        oid, message = request
-        self.wf_message_post([oid], body=message)
+        if isNotVoid(request):
+            oid, message = request
+            self.wf_message_post([oid], body=message)
         return False
 
     @api.model
-    def CleanUp(self, request=[], default=None):
+    def CleanUp(self, request=None, default=None):
         """
             Remove faked documents
         """
@@ -934,29 +957,30 @@ class plm_document(models.Model):
         return True
 
     @api.model
-    def QueryLast(self, request=([], []), default=None):
+    def QueryLast(self, request=None, default=None):
         """
             Query to return values based on columns selected.
         """
         expData = []
-        queryFilter, columns = request
-        if len(columns) < 1:
-            return expData
-        if 'revisionid' in queryFilter:
-            del queryFilter['revisionid']
-        allIDs=self.search(queryFilter, order='revisionid')
-        if len(allIDs) > 0:
-            tmpData = allIDs.export_data(columns)
-            if 'datas' in tmpData:
-                expData = tmpData['datas']
+        if isNotVoid(request):
+            queryFilter, columns = request
+            if len(columns) < 1:
+                return expData
+            if 'revisionid' in queryFilter:
+                del queryFilter['revisionid']
+            allIDs=self.search(queryFilter, order='revisionid')
+            if len(allIDs) > 0:
+                tmpData = allIDs.export_data(columns)
+                if 'datas' in tmpData:
+                    expData = tmpData['datas']
         return expData
 
     @api.model
-    def IsCheckedOutForMe(self, oid=None):
+    def IsCheckedOutForMe(self, request=None, default=None):
         """
             Get if given document (or its latest revision) is checked-out for the requesting user
         """
-        return self._is_checkedout_for_me(oid)
+        return self._is_checkedout_for_me(request)
 
     def _cleanComponentLinks(self, relations=[]):
         """
@@ -1034,12 +1058,14 @@ class plm_document(models.Model):
         return ret
  
     @api.model
-    def ActionUpload(self, ids=[], default=None):
+    def ActionUpload(self, request=None, default=None):
         """
             action to be executed after automatic upload
         """
-        signal='uploaddoc'
-        move_workflow(self, ids, signal,'upload')
+        if isNotVoid(request):
+            ids = request
+            signal='uploaddoc'
+            move_workflow(self, ids, signal,'upload')
         return False
 
     def action_upload(self):
@@ -1511,13 +1537,12 @@ class plm_document(models.Model):
             """)
 
     @api.model
-    def CheckedIn(self, files=[], default=None):
+    def CheckedIn(self, request=None, default=None):
         """
             Get checked status for requested files
         """
         retValues = []
         
-
         def getcheckedfiles(files):
             res = []
             for fileName in files:
@@ -1526,42 +1551,49 @@ class plm_document(models.Model):
                     res.append([fileName, not (self._is_checkedout_for_me(ids[len(ids) - 1].id))])
             return res
 
-        if len(files) > 0:  # no files to process
-            retValues = getcheckedfiles(files)
+        if isNotVoid(request):
+            files = request
+            if len(files) > 0:  # no files to process
+                retValues = getcheckedfiles(files)
         return retValues
 
     @api.model
-    def GetUpdated(self, vals=[], default=None):
+    def GetUpdated(self, request=None, default=None):
         """
             Get Last/Requested revision of given items (by name, revision, update time)
         """
-        docData, attribNames = vals
-                
-        ids = self.GetLatestIds(docData)
-        return packDictionary(self.read(getCleanList(ids), attribNames))
+        ret = None
+        if isNotVoid(request):
+            docData, attribNames = request
+                    
+            ids = self.GetLatestIds(docData)
+            ret = packDictionary(self.read(getCleanList(ids), attribNames))
+        return ret
 
     @api.model
-    def GetStdDocuName(self, vals=[], default=None):
+    def GetStdDocuName(self, request=None, default=None):
         """
             Gets new P/N reading from entity chosen (taking it from new index on sequence).
         """
         ret=""
-        entID, objectName = vals
-        if entID and objectName:
-            userType=self.env[objectName] if (objectName in self.env) else None
-            if not(userType==None):
-                for objID in userType.browse(getListIDs(entID)):
-                    ret=self.GetNewDNfromSeq(objID.sequence_id)
-                    break
+        if isNotVoid(request):
+            entID, objectName = vals
+            if entID and objectName:
+                userType=self.env[objectName] if (objectName in self.env) else None
+                if not(userType==None):
+                    for objID in userType.browse(getListIDs(entID)):
+                        ret=self.GetNewDNfromSeq(objID.sequence_id)
+                        break
         return ret
 
     @api.model
-    def GetNewDNfromSeq(self, seqID=None, default=None):
+    def GetNewDNfromSeq(self, request=None, default=None):
         """
             Gets new Document Number from sequence (checks for D/N existence).
         """
         ret=""
-        if seqID:
+        if isNotVoid(request):
+            seqID = request
             count=0
             while ret=="":
                 chkname=self.env['ir.sequence'].browse(seqID.id)._next()
@@ -1577,52 +1609,56 @@ class plm_document(models.Model):
         return ret
 
     @api.model
-    def GetLatestIds(self, vals=[], default=None):
+    def GetLatestIds(self, request=None, default=None):
         """
             Get Last/Requested revision of given items (by name, revision, update time)
         """
         ids = []
         
-        for request in vals:
-            docName, _, updateDate = request
-            if updateDate:
-                criteria=[('name', '=', docName), ('write_date', '>', updateDate)]
-            else:
-                criteria=[('name', '=', docName)]
-    
-            docIds = self.search(criteria, order='revisionid,minorrevision')
-            if len(docIds) > 0:
-                ids.append(docIds[len(docIds) - 1].id)
+        if isNotVoid(request):
+            vals = request
+            for this_request in vals:
+                docName, _, updateDate = this_request
+                if updateDate:
+                    criteria=[('name', '=', docName), ('write_date', '>', updateDate)]
+                else:
+                    criteria=[('name', '=', docName)]
+        
+                docIds = self.search(criteria, order='revisionid,minorrevision')
+                if len(docIds) > 0:
+                    ids.append(docIds[len(docIds) - 1].id)
         return getCleanList(ids)
 
     @api.model
-    def GetAllPreviousIds(self, thisID, default=None):
+    def GetAllPreviousIds(self, request=None, default=None):
         """
             Get Last/Requested revision of given items (by name, revision, update time)
         """
         ids = []
-        criteria = [('id', '=', thisID)]
-        for doc_id in self.search(criteria):
-            criteria = [('name', '=', doc_id.name)]
-            docIds = self.search(criteria, order='revisionid,minorrevision')
-            ids = docIds.ids
+        if isNotVoid(request):
+            thisID = request
+            criteria = [('id', '=', thisID)]
+            for doc_id in self.search(criteria):
+                criteria = [('name', '=', doc_id.name)]
+                docIds = self.search(criteria, order='revisionid,minorrevision')
+                ids = docIds.ids
         return ids
 
     @api.model
-    def CheckWholeSetFiles(self, request=[], default=None):
+    def CheckWholeSetFiles(self, request=None, default=None):
         """
             Evaluate documents to return
         """
         required,wholeset=[[],[]]
         
-        if request:
+        if isNotVoid(request):
             ids, listedFiles, selection = request
             if ids:
                 required=self.checkAllFiles([ getListIDs(ids), listedFiles, selection ], default=None)
                 wholeset=self.checkAllFiles([ getListIDs(ids), ([],[]), selection ],   default=None)
         return packDictionary([required,wholeset])
 
-    def checkAllFiles(self, request, default=None):
+    def checkAllFiles(self, request=None, default=None):
         """
             Evaluate documents to return
         """
@@ -1631,53 +1667,54 @@ class plm_document(models.Model):
         forceFlag = False
         listed_models = []
         listed_documents = []
-        ids, listedFiles, selection = request
-
-        if selection == False:      # It's in CheckInRecursive / CheckOutRecursive
-            selection = 1
-            execFlag = 1            # Used to force writable flag to not mine
-        if selection < 0:
-            forceFlag = True
-            selection = selection * (-1)
-
-        for oid in ids:
-            kind = 'LyTree'  # Get relations due to layout connected
-            docArray = self._relateddocs(oid, [kind], listed_documents)
-            kind = 'CvTree'  # Get relations due to converted connected
-            cnvArray = self._explodedocs(oid, [kind], [])
-            kind = 'SdTree'  # Get relations due to service files connected
-            othArray = self._explodedocs(oid, [kind], listed_documents)
+        if isNotVoid(request):
+            ids, listedFiles, selection = request
     
-            kind = 'HiTree'  # Get Hierarchical tree relations due to children
-            modArray = self._explodedocs(oid, [kind], listed_models)
-            modArray.append(oid)
-            for item in modArray:
+            if selection == False:      # It's in CheckInRecursive / CheckOutRecursive
+                selection = 1
+                execFlag = 1            # Used to force writable flag to not mine
+            if selection < 0:
+                forceFlag = True
+                selection = selection * (-1)
+    
+            for oid in ids:
                 kind = 'LyTree'  # Get relations due to layout connected
-                docArray.extend(self._relateddocs(item, [kind], listed_documents))
-                docArray.extend(self._explodedocs(item, [kind], listed_documents))
+                docArray = self._relateddocs(oid, [kind], listed_documents)
                 kind = 'CvTree'  # Get relations due to converted connected
-                cnvArray.extend(self._explodedocs(item, [kind], []))
+                cnvArray = self._explodedocs(oid, [kind], [])
                 kind = 'SdTree'  # Get relations due to service files connected
-                othArray.extend(self._explodedocs(item, [kind], listed_documents))
- 
-            for item in docArray:
-                kind = 'CvTree' 
-                cnvArray.extend(self._explodedocs(item, [kind], []))
-
-            # print("CnvArray: {}".format(cnvArray))
-            modArray.extend(docArray)
-            modArray.extend(cnvArray)
- 
-            docArray=getCleanList(modArray)
-            
-            if selection == 2:
-                docArray = self._getlastrev(docArray)
+                othArray = self._explodedocs(oid, [kind], listed_documents)
+        
+                kind = 'HiTree'  # Get Hierarchical tree relations due to children
+                modArray = self._explodedocs(oid, [kind], listed_models)
+                modArray.append(oid)
+                for item in modArray:
+                    kind = 'LyTree'  # Get relations due to layout connected
+                    docArray.extend(self._relateddocs(item, [kind], listed_documents))
+                    docArray.extend(self._explodedocs(item, [kind], listed_documents))
+                    kind = 'CvTree'  # Get relations due to converted connected
+                    cnvArray.extend(self._explodedocs(item, [kind], []))
+                    kind = 'SdTree'  # Get relations due to service files connected
+                    othArray.extend(self._explodedocs(item, [kind], listed_documents))
+     
+                for item in docArray:
+                    kind = 'CvTree' 
+                    cnvArray.extend(self._explodedocs(item, [kind], []))
     
-            if not oid in docArray:
-                docArray.append(oid)  # Add requested document to package
-            outputData.extend(self._data_check_files(docArray, listedFiles, forceFlag))
-            if othArray:
-                outputData.extend(self._data_check_files(othArray, listedFiles, True, execFlag))
+                # print("CnvArray: {}".format(cnvArray))
+                modArray.extend(docArray)
+                modArray.extend(cnvArray)
+     
+                docArray=getCleanList(modArray)
+                
+                if selection == 2:
+                    docArray = self._getlastrev(docArray)
+        
+                if not oid in docArray:
+                    docArray.append(oid)  # Add requested document to package
+                outputData.extend(self._data_check_files(docArray, listedFiles, forceFlag))
+                if othArray:
+                    outputData.extend(self._data_check_files(othArray, listedFiles, True, execFlag))
         return getCleanList(outputData)
 
     @api.model
@@ -1685,21 +1722,23 @@ class plm_document(models.Model):
         """
             Extract documents to be returned.
         """
-        
+        ret = []
         forceFlag = False
-        ids, listedFiles, selection = request
-        if selection == False:
-            selection = 1
-
-        if selection < 0:
-            forceFlag = True
-            selection = selection * (-1)
-
-        if selection == 2:
-            docArray = self._getlastrev(ids)
-        else:
-            docArray = ids
-        return self._data_get_files(docArray, listedFiles, forceFlag)
+        if isNotVoid(request):
+            ids, listedFiles, selection = request
+            if selection == False:
+                selection = 1
+    
+            if selection < 0:
+                forceFlag = True
+                selection = selection * (-1)
+    
+            if selection == 2:
+                docArray = self._getlastrev(ids)
+            else:
+                docArray = ids
+            ret = self._data_get_files(docArray, listedFiles, forceFlag)
+        return ret
 
     @api.model
     def GetAllFiles(self, request=[], default=None):
@@ -1711,36 +1750,37 @@ class plm_document(models.Model):
         listed_models = []
         listed_documents = []
         modArray = []
-        oid, listedFiles, selection = request
-        if selection == False:
-            selection = 1
-
-        if selection < 0:
-            forceFlag = True
-            selection = selection * (-1)
-
-        kind = 'HiTree'  # Get Hierarchical tree relations due to children
-        docArray = self._explodedocs(oid, [kind], listed_models)
-
-        if not oid in docArray:
-            docArray.append(oid)  # Add requested document to package
-
-        for item in docArray:
-            kinds = ['LyTree', 'RfTree', 'CvTree']  # Get relations due to layout connected
-            modArray.extend(self._relateddocs(item, kinds, listed_documents))
-            modArray.extend(self._explodedocs(item, kinds, listed_documents))
-        #             kind='RfTree'               # Get relations due to referred connected
-        #             modArray.extend(self._relateddocs(item, kind, listed_documents))
-        #             modArray.extend(self._explodedocs(item, kind, listed_documents))
-
-        modArray.extend(docArray)
-        docArray = getCleanList(modArray)  # Get unique documents object IDs
-
-        if selection == 2:
-            docArray = self._getlastrev(docArray)
-
-        if not oid in docArray:
-            docArray.append(oid)  # Add requested document to package
+        if isNotVoid(request):
+            oid, listedFiles, selection = request
+            if selection == False:
+                selection = 1
+    
+            if selection < 0:
+                forceFlag = True
+                selection = selection * (-1)
+    
+            kind = 'HiTree'  # Get Hierarchical tree relations due to children
+            docArray = self._explodedocs(oid, [kind], listed_models)
+    
+            if not oid in docArray:
+                docArray.append(oid)  # Add requested document to package
+    
+            for item in docArray:
+                kinds = ['LyTree', 'RfTree', 'CvTree']  # Get relations due to layout connected
+                modArray.extend(self._relateddocs(item, kinds, listed_documents))
+                modArray.extend(self._explodedocs(item, kinds, listed_documents))
+            #             kind='RfTree'               # Get relations due to referred connected
+            #             modArray.extend(self._relateddocs(item, kind, listed_documents))
+            #             modArray.extend(self._explodedocs(item, kind, listed_documents))
+    
+            modArray.extend(docArray)
+            docArray = getCleanList(modArray)  # Get unique documents object IDs
+    
+            if selection == 2:
+                docArray = self._getlastrev(docArray)
+    
+            if not oid in docArray:
+                docArray.append(oid)  # Add requested document to package
         return self._data_get_files(docArray, listedFiles, forceFlag)
 
     def getRelatedDocs(self, ids, fthkindList=[], chnkindList=[]):
@@ -1756,20 +1796,22 @@ class plm_document(models.Model):
         return (getCleanList(result))
 
     @api.model
-    def GetRelatedDocs(self, ids=[], default=None):
+    def GetRelatedDocs(self, request=None, default=None):
         """
             Return document infos related to current one(s) (layouts, referred models, etc.)
         """
         result = []
         kindList = ['RfTree', 'LyTree']  # Get relations due to referred models
-        
-        read_docs = self.getRelatedDocs(ids, kindList, kindList)
-        for document in self.browse(read_docs):
-            result.append([document.id, document.name, document.preview])
+        if isNotVoid(request):
+            ids = request
+       
+            read_docs = self.getRelatedDocs(ids, kindList, kindList)
+            for document in self.browse(read_docs):
+                result.append([document.id, document.name, document.preview])
         return result
 
     @api.model
-    def GetServerTime(self, request=[], default=None):
+    def GetServerTime(self, request=None, default=None):
         """
             calculate the server db time 
         """
@@ -1980,20 +2022,22 @@ class plm_document_relation(models.Model):
             """)
 
     @api.model
-    def CleanStructure(self, parent_ids=[], default=None):
-        executed=[]
-        oIds=self
-        for parent_id in parent_ids:
-            if isWritable(self.env['plm.document'], parent_id):
-                criteria = [('parent_id', '=', parent_id)]
-                if not(criteria in executed):
-                    executed.append(criteria)
-                    oIds|=self.search(criteria)
-        oIds.unlink()
+    def CleanStructure(self, request=None, default=None):
+        if isNotVoid(request):
+            parent_ids = request
+            executed=[]
+            oIds = self.env['plm.document.relation']
+            for parent_id in parent_ids:
+                if isWritable(self.env['plm.document'], parent_id):
+                    criteria = [('parent_id', '=', parent_id)]
+                    if not(criteria in executed):
+                        executed.append(criteria)
+                        oIds|=self.search(criteria)
+            oIds.unlink()
         return False
 
     @api.model
-    def SaveStructure(self, relations=[], level=0, currlevel=0):
+    def SaveStructure(self, request=None, default=None):
         """
             Save Document relations
         """
@@ -2038,55 +2082,67 @@ class plm_document_relation(models.Model):
                 ret=True
             return ret
         
-        if relations:  # no relation to save
+        if isNotVoid(request):
+            relations = request
             cleanStructure(relations)
             for relation in relations:
                 ret=saveChild(relation)
         return ret
 
     @api.model
-    def IsFather(self, ids):
+    def IsFather(self, request=None):
         """
             Check if a Document is child in a docBoM relation.
         """
         ret=False
-        
-        for idd in getListIDs(ids):
-            feed=False
-            for fth_id in self.search([('parent_id', '=', idd),('link_kind', '=', 'HiTree')]):
-                feed=True
-                if fth_id.child_id:
-                    for line_id in self.search([('child_id', '=', idd),('parent_id', '=', fth_id.child_id.id),('link_kind', '=', 'LyTree')]):
-                        feed=False
-                    ret=ret|feed
-                if ret:
-                    break
+        if isNotVoid(request):
+            ids = request        
+            for idd in getListIDs(ids):
+                feed=False
+                for fth_id in self.search([('parent_id', '=', idd),('link_kind', '=', 'HiTree')]):
+                    feed=True
+                    if fth_id.child_id:
+                        for line_id in self.search([('child_id', '=', idd),('parent_id', '=', fth_id.child_id.id),('link_kind', '=', 'LyTree')]):
+                            feed=False
+                        ret=ret|feed
+                    if ret:
+                        break
         return ret
 
     @api.model
-    def GetChildren(self, ids, link=["HiTree"]):
+    def GetChildren(self, request=None, default=None):
         """
             Gets children documents as existing in 'link' relation.
         """
         ret={}
-        docLinks=[]
-        for idd in getListIDs(ids):
-            for docLink in self.search([('parent_id', '=', idd), ('link_kind', 'in', getListIDs(link))]):
-                docLinks.append(docLink.id)
-            ret[idd]=getListIDs(docLinks)
+        link=["HiTree"]
+        if isNotVoid(request):
+            ids = request
+            if isNotVoid(default):
+                link = default
+            docLinks=[]
+            for idd in getListIDs(ids):
+                for docLink in self.search([('parent_id', '=', idd), ('link_kind', 'in', getListIDs(link))]):
+                    docLinks.append(docLink.id)
+                ret[idd]=getListIDs(docLinks)
         return ret
 
     @api.model
-    def GetFathers(self, ids, link=["HiTree"]):
+    def GetFathers(self, request=None, default=None):
         """
             Gets fathers documents as existing in 'link' relation.
         """
         ret={}
-        docLinks=[]
-        for idd in getListIDs(ids):
-            for docLink in self.search([('child_id', '=', idd), ('link_kind', 'in', getListIDs(link))]):
-                docLinks.append(docLink.id)
-            ret[idd]=getListIDs(docLinks)
+        link=["HiTree"]
+        if isNotVoid(request):
+            ids = request
+            if isNotVoid(default):
+                link = default
+            docLinks=[]
+            for idd in getListIDs(ids):
+                for docLink in self.search([('child_id', '=', idd), ('link_kind', 'in', getListIDs(link))]):
+                    docLinks.append(docLink.id)
+                ret[idd]=getListIDs(docLinks)
         return ret
 
 

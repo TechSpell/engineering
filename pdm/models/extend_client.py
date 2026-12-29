@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -154,7 +154,7 @@ class plm_component(models.Model):
 ###################################################################
 
     @api.model
-    def WFStatuses(self, request=[], default=None):
+    def WFStatuses(self, request=None, default=None):
         statuses={
             'draft':         { "label": "In Progress",  "entity":"", },
             'confirmed':     { "label": "Confirmed",    "entity":"", },
@@ -165,7 +165,7 @@ class plm_component(models.Model):
         return statuses
 
     @api.model
-    def WFTransitions(self, request=[], default=None):
+    def WFTransitions(self, request=None, default=None):
         transitions={
             'draft_confirmed':  {
                                 "label": "Confirm",  
@@ -206,7 +206,7 @@ class plm_component(models.Model):
         return transitions
 
     @api.model
-    def WFActions(self, request=[], default=None):
+    def WFActions(self, request=None, default=None):
         actions={
             'todraft':          { "label": "To InProgress",     "method":"", },
             'toconfirm':        { "label": "To Confirm",        "method":"", },
@@ -295,7 +295,7 @@ class plm_document(models.Model):
 ###################################################################
 
     @api.model
-    def WFStatuses(self, request=[], default=None):
+    def WFStatuses(self, request=None, default=None):
         statuses={
             'draft':         { "label": "In Progress",  "entity":"", },
             'confirmed':     { "label": "Confirmed",    "entity":"", },
@@ -306,7 +306,7 @@ class plm_document(models.Model):
         return statuses
 
     @api.model
-    def WFTransitions(self, request=[], default=None):
+    def WFTransitions(self, request=None, default=None):
         transitions={
             'draft_confirmed':  {
                                 "label": "Confirm",  
@@ -347,7 +347,7 @@ class plm_document(models.Model):
         return transitions
 
     @api.model
-    def WFActions(self, request=[], default=None):
+    def WFActions(self, request=None, default=None):
         actions={
             'todraft':          { "label": "To InProgress",     "method":"", },
             'toconfirm':        { "label": "To Confirm",        "method":"", },
@@ -398,7 +398,7 @@ class plm_relation(models.Model):
         return properties
 
     @api.model
-    def WFStatuses(self, request=[], default=None):
+    def WFStatuses(self, request=None, default=None):
         statuses={
             'draft':         { "label": "In Progress",  "entity":"", },
             'confirmed':     { "label": "Confirmed",    "entity":"", },
@@ -408,7 +408,7 @@ class plm_relation(models.Model):
         return statuses
 
     @api.model
-    def WFTransitions(self, request=[], default=None):
+    def WFTransitions(self, request=None, default=None):
         transitions={
             'draft_confirmed':  {
                                 "label": "Confirm",  
@@ -439,7 +439,7 @@ class plm_relation(models.Model):
         return transitions
 
     @api.model
-    def WFActions(self, request=[], default=None):
+    def WFActions(self, request=None, default=None):
         actions={
             'todraft':          { "label": "To InProgress",     "method":"", },
             'toconfirm':        { "label": "To Confirm",        "method":"", },

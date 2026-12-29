@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -78,10 +78,11 @@ class report_spare_parts_document(models.AbstractModel):
             self.getSparePartsPdfFile(component, bookCollector, componentType, bomType, recursion, processedObjs)
         if not(bookCollector is None):
             pdf_string = BytesIO()
-            bookCollector.collector.write(pdf_string)
+            if len(bookCollector.collector.pages):
+                bookCollector.collector.write(pdf_string)
             output= pdf_string.getvalue()
             pdf_string.close()
-            byteString = b"data:application/pdf;base64," + base64.b64encode(output)
+            byteString = b"data:application/pdf;base64," + base64.b64encode(output) if output else b''
             ret=byteString.decode('UTF-8')
         else:
             logging.warning('Unable to create PDF')

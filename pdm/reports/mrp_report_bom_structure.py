@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -65,7 +65,7 @@ class ReportBomStructure(models.AbstractModel):
         
         if product_id:                 
             description = remove_html_tags(product_id.description)
-            component['engineering_revision'] = product_id.engineering_revision
+            component['engineering_revision'] = product_id.engineering_revision if product_id else 0
             component['state'] = product_id.state
             component['description'] = description
         return component               
@@ -90,31 +90,31 @@ class ReportBomStructure(models.AbstractModel):
         company = bom.company_id or self.env.company
         current_quantity = line_qty
         if bom_line:
-            current_quantity = bom_line.product_uom_id._compute_quantity(line_qty, bom.product_uom_id) or 0
+            current_quantity = bom_line.uom_id._compute_quantity(line_qty, bom.uom_id) or 0
 
         prod_cost = 0
         has_attachments = False
         if not is_minimized:
             if product:
-                prod_cost = product.uom_id._compute_price(product.with_company(company).standard_price, bom.product_uom_id) * current_quantity
-                has_attachments = self.env['product.document'].search_count(['&', '&', ('attached_on_mrp', '=', 'bom'), ('active', '=', 't'), '|', '&', ('res_model', '=', 'product.product'),
+                prod_cost = product.uom_id._compute_price(product.with_company(company).standard_price, bom.uom_id) * current_quantity
+                has_attachments = self.env['product.document'].search_count(['&', ('active', '=', True), '|', '&', ('res_model', '=', 'product.product'),
                                                                  ('res_id', '=', product.id), '&', ('res_model', '=', 'product.template'),
                                                                  ('res_id', '=', product.product_tmpl_id.id)], limit=1) > 0
             else:
                 # Use the product template instead of the variant
-                prod_cost = bom.product_tmpl_id.uom_id._compute_price(bom.product_tmpl_id.with_company(company).standard_price, bom.product_uom_id) * current_quantity
-                has_attachments = self.env['product.document'].search_count(['&', '&', ('attached_on_mrp', '=', 'bom'), ('active', '=', 't'),
+                prod_cost = bom.product_tmpl_id.uom_id._compute_price(bom.product_tmpl_id.with_company(company).standard_price, bom.uom_id) * current_quantity
+                has_attachments = self.env['product.document'].search_count(['&', ('active', '=', True),
                                                                     '&', ('res_model', '=', 'product.template'), ('res_id', '=', bom.product_tmpl_id.id)], limit=1) > 0
 
         key = product.id
         bom_key = bom.id
-        qty_product_uom = bom.product_uom_id._compute_quantity(current_quantity, product.uom_id or bom.product_tmpl_id.uom_id)
+        qty_product_uom = bom.uom_id._compute_quantity(current_quantity, product.uom_id or bom.product_tmpl_id.uom_id)
         self._update_product_info(product, bom_key, product_info, warehouse, qty_product_uom, bom=bom, parent_bom=parent_bom, parent_product=parent_product)
         route_info = product_info[key].get(bom_key, {})
         quantities_info = {}
         if not ignore_stock:
             # Useless to compute quantities_info if it's not going to be used later on
-            quantities_info = self._get_quantities_info(product, bom.product_uom_id, product_info, parent_bom, parent_product)
+            quantities_info = self._get_quantities_info(product, bom.uom_id, product_info, bom, parent_bom, parent_product)
 
         bom_report_line = {
             'index': index,
@@ -122,21 +122,23 @@ class ReportBomStructure(models.AbstractModel):
             'bom_id': bom and bom.id or False,
             'bom_code': bom and bom.code or False,
             'type': 'bom',
+            'is_storable': product.is_storable,
             'quantity': current_quantity,
             'quantity_available': quantities_info.get('free_qty') or 0,
             'quantity_on_hand': quantities_info.get('on_hand_qty') or 0,
+            'quantity_forecasted': quantities_info.get('forecasted_qty') or 0,
             'free_to_manufacture_qty': quantities_info.get('free_to_manufacture_qty') or 0,
             'base_bom_line_qty': bom_line.product_qty if bom_line else False,  # bom_line isn't defined only for the top-level product
             'name': product.display_name or bom.product_tmpl_id.display_name,
-            'uom': bom.product_uom_id if bom else product.uom_id,
-            'uom_name': bom.product_uom_id.name if bom else product.uom_id.name,
+            'uom': bom.uom_id if bom else product.uom_id,
+            'uom_name': bom.uom_id.name if bom else product.uom_id.name,
             'engineering_revision': product.engineering_revision if product else 0,
             'state': product.state if product else '',
             'description': remove_html_tags(product.description)  if product else '',
             'bom_line_id': bom_line.id if bom_line else False,
             'bom_type': bom_line.type if bom_line else False,
             'route_type': route_info.get('route_type', ''),
-            'route_name': route_info.get('route_name', ''),
+            'route_name': self.env._('Order') if bom.type == 'phantom' else route_info.get('route_name', ''),
             'route_detail': route_info.get('route_detail', ''),
             'route_alert': route_info.get('route_alert', False),
             'currency': company.currency_id,
@@ -166,7 +168,7 @@ class ReportBomStructure(models.AbstractModel):
             if not line.child_bom_id:
                 no_bom_lines |= line
                 # Update product_info for all the components before computing closest forecasted.
-                qty_product_uom = line.product_uom_id._compute_quantity(line_quantity, line.product_id.uom_id)
+                qty_product_uom = line.uom_id._compute_quantity(line_quantity, line.product_id.uom_id)
                 self._update_product_info(line.product_id, bom.id, product_info, warehouse, qty_product_uom, bom=False, parent_bom=bom, parent_product=product)
         components_closest_forecasted = self._get_components_closest_forecasted(no_bom_lines, line_quantities, bom, product_info, product, ignore_stock)
         for component_index, line in enumerate(bom.bom_line_ids):
@@ -200,7 +202,7 @@ class ReportBomStructure(models.AbstractModel):
 
         if not is_minimized:
 
-            operations = self._get_operation_line(product, bom, float_round(current_quantity, precision_rounding=1, rounding_method='UP'), level + 1, index, bom_report_line, simulated_leaves_per_workcenter)
+            operations = self._get_operation_line(product, bom, float_round(current_quantity, precision_digits=self.env['decimal.precision'].precision_get('Product Unit'), rounding_method='UP'), level + 1, index, bom_report_line, simulated_leaves_per_workcenter)
             bom_report_line['operations'] = operations
             bom_report_line['operations_cost'] = sum(op['bom_cost'] for op in operations)
             bom_report_line['operations_time'] = sum(op['quantity'] for op in operations)
@@ -209,7 +211,8 @@ class ReportBomStructure(models.AbstractModel):
                 bom_report_line['availability_state'] = 'estimated'
                 max_component_delay = bom_report_line['max_component_delay']
                 bom_report_line['availability_delay'] = max_component_delay + max(bom.produce_delay, bom_report_line['operations_delay'])
-                bom_report_line['availability_display'] = self._format_date_display(bom_report_line['availability_state'], bom_report_line['availability_delay'])
+                if not bom_report_line['producible_qty']:
+                    bom_report_line['status'] = self._format_date_display(bom_report_line['availability_state'], bom_report_line['availability_delay'])
             bom_report_line['bom_cost'] += bom_report_line['operations_cost']
 
             byproducts, byproduct_cost_portion = self._get_byproducts_lines(product, bom, current_quantity, level + 1, bom_report_line['bom_cost'], index)
@@ -219,9 +222,33 @@ class ReportBomStructure(models.AbstractModel):
             bom_report_line['byproducts_total'] = sum(byproduct['quantity'] for byproduct in byproducts)
             bom_report_line['bom_cost'] *= bom_report_line['cost_share']
 
+        bom_report_line['product_uom_name'] = product.uom_id.name
+        bom_report_line['bom_unit_cost'] = bom_report_line['bom_cost']
+        if product and not parent_product and bom.uom_id != product.uom_id:
+            bom_report_line['bom_unit_cost'] = bom.uom_id._compute_price(bom_report_line['bom_cost'], product.uom_id)
+        bom_report_line['foldable'] = len(bom.operation_ids) > 0 or (len(bom_report_line['components']) > 0 and level > 0) or any(component.get('foldable', False) for component in bom_report_line['components'])
+
+        available_components = unavail_component_has_route = True
+        expected_components = False
+        for component in components:
+            if component['availability_state'] == 'unavailable':
+                unavail_component_has_route &= bool(component['route_name'])
+            available_components &= component['availability_state'] == 'available'
+            expected_components |= component['availability_state'] == 'expected'
         if level == 0:
             # Gives a unique key for the first line that indicates if product is ready for production right now.
-            bom_report_line['components_available'] = all([c['stock_avail_state'] == 'available' for c in components])
+            bom_report_line['components_available'] = available_components  # Needed for `action_compute_bom_days`
+            if bom_report_line['producible_qty'] > 0 and available_components:
+                bom_report_line['availability_state'] = "available"
+                bom_report_line['status'] = self.env._("%(qty)s Ready To Produce", qty=self._format_number_display(bom_report_line['producible_qty']))
+            elif bom_report_line['phantom_bom']:
+                bom_report_line['availability_state'] = "unavailable" if not unavail_component_has_route else "estimated"
+                bom_report_line['status'] = self._format_date_display(bom_report_line['availability_state'], bom_report_line['availability_delay'])
+        elif (missing_qty := max(bom_report_line['quantity'] - bom_report_line['quantity_forecasted'], 0)) and bom_report_line['route_name'] and not available_components:
+            if bom_report_line['phantom_bom'] and (not expected_components or unavail_component_has_route) or not bom_report_line['phantom_bom']:
+                bom_report_line['availability_state'] = "unavailable"
+                bom_report_line['status'] = self.env._("%(qty)s To %(route)s", qty=self._format_number_display(missing_qty), route=bom_report_line['route_name'])
+
         return bom_report_line
 
     def _get_bom_array_lines(self, data, level, unfolded_ids, unfolded, parent_unfolded=True):
@@ -235,8 +262,9 @@ class ReportBomStructure(models.AbstractModel):
                 'bom_id': bom_line['bom_id'],
                 'bom_line_id': bom_line['bom_line_id'],
                 'bom_type': bom_line['bom_type'],
-                'type': bom_line['type'],
                 'name': bom_line['name'],
+                'type': bom_line['type'],
+                'is_storable': bom_line['is_storable'],
                 'quantity': bom_line['quantity'],
                 'quantity_available': bom_line['quantity_available'],
                 'quantity_on_hand': bom_line['quantity_on_hand'],
@@ -252,11 +280,13 @@ class ReportBomStructure(models.AbstractModel):
                 'bom_cost': bom_line['bom_cost'],
                 'route_name': bom_line['route_name'],
                 'route_detail': bom_line['route_detail'],
+                'route_alert': bom_line.get('route_alert', False),
                 'lead_time': bom_line['lead_time'],
+                'manufacture_delay': bom_line['manufacture_delay'],
                 'level': bom_line['level'],
                 'code': bom_line['code'],
                 'availability_state': bom_line['availability_state'],
-                'availability_display': bom_line['availability_display'],
+                'status': bom_line['status'],
                 'visible': line_visible,
             })                         
             if bom_line.get('components'):
@@ -299,7 +329,7 @@ class ReportBomStructure(models.AbstractModel):
                     'name': byproduct['name'],
                     'type': 'byproduct',
                     'quantity': byproduct['quantity'],
-                    'uom': byproduct['uom'],
+                    'uom': byproduct['uom_name'],
                     'prod_cost': byproduct['prod_cost'],
                     'bom_cost': byproduct['bom_cost'],
                     'level': level + 1,

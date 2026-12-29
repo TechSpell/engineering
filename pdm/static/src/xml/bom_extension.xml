@@ -23,9 +23,9 @@
 
     <t t-name="mrp.BomOverviewLine" t-inherit="mrp.BomOverviewLine" t-inherit-mode="extension" owl="1">
         <xpath expr="//tr/td[@name='td_mrp_bom']" position="after">
-            <td name="td_mrp_bom_revi" class="text-end" t-esc="data.engineering_revision"/>
-            <td name="td_mrp_bom_stat" class="text-end" t-esc="data.state"/>
-            <td name="td_mrp_bom_desc" class="text-end" t-esc="data.description"/>
+            <td name="td_mrp_bom_revi" class="text-end" t-esc="this.data.engineering_revision"/>
+            <td name="td_mrp_bom_stat" class="text-end" t-esc="this.data.state"/>
+            <td name="td_mrp_bom_desc" class="text-end" t-esc="this.data.description"/>
         </xpath>
     </t>
 

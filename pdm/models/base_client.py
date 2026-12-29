@@ -5,9 +5,9 @@
 #    Copyright (C) 2011-2015 OmniaSolutions srl (<http://www.omniasolutions.eu>). All Rights Reserved
 #    Copyright (C) 2016-2020 Techspell srl (<http://www.techspell.eu>). All Rights Reserved
 #    Copyright (C) 2020-2021 Didotech srl (<http://www.didotech.com>). All Rights Reserved
-#    Copyright (C) 2024-2024 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
+#    Copyright (C) 2024-2026 Codebeex srl (<http://www.codebeex.com>). All Rights Reserved
 #    
-#    Created on : 2024-10-04
+#    Created on : 2025-12-26
 #    Author : Fabio Colognesi
 #
 #    This program is free software: you can redistribute it and/or modify
@@ -39,7 +39,7 @@ import odoo.tools.config as tools_config
 
 from .common import getCleanList, isAdministrator, packDictionary, unpackDictionary, \
                     getCleanValue, getCleanBytesDictionary, getCleanBytesList, getUser, streamPDF, \
-                    getUpdStrTime, getMachineStorage, getUserDelta
+                    getUpdStrTime, getMachineStorage, getUserDelta, isNotVoid
 
 
 class plm_config_settings(models.Model):
@@ -84,7 +84,7 @@ class plm_config_settings(models.Model):
 #   Option fields managed for each Service ID
 
     @api.model
-    def GetServiceIds(self, oids=None, default=None):
+    def GetServiceIds(self, request=None, default=None):
         """
             Get all Service Ids registered.
         """
@@ -95,12 +95,12 @@ class plm_config_settings(models.Model):
         return getCleanList(ids)
 
     @api.model
-    def RegisterActiveId(self, vals, default=None):
+    def RegisterActiveId(self, request=None, default=None):
         """
             Registers Service Id & Activation infos.  [serviceID, activation, activeEditor, expirationDate, (system, node, release, version, machine, processor), nodeId, domainName ]
         """
         default = {}
-        
+        vals = request
         serviceID, activation, activeEditor, expirationDate, (
         system, node, release, version, machine, processor), nodeId, domainName, kind = vals
         if activation:
@@ -128,24 +128,26 @@ class plm_config_settings(models.Model):
         return False
 
     @api.model
-    def GetActivationId(self, vals=[], default=None):
+    def GetActivationId(self, request=None, default=None):
         """
             Gets activation codes as registered.
         """
         
         results = []
         found = []
-        today = datetime.datetime.now().strftime(DEFAULT_SERVER_DATETIME_FORMAT)
-        nodeId, domainID, activeEditor, _ = vals
-
-        if len(domainID) > 0:
-            for partId in self.search([('domain_id', '=', domainID), ('expire_date', '>', today)]):
-                results.append((partId.plm_service_id, partId.activated_id, partId.domain_id))
-                found.append(partId.id)
-
-        for partId in self.search([('node_id', '=', nodeId), ('expire_date', '>', today)]):
-            if partId.id not in found:
-                results.append((partId.plm_service_id, partId.activated_id, partId.domain_id))
+        if isNotVoid(request):
+            vals = request
+            today = datetime.datetime.now().strftime(DEFAULT_SERVER_DATETIME_FORMAT)
+            nodeId, domainID, activeEditor, _ = vals
+    
+            if len(domainID) > 0:
+                for partId in self.search([('domain_id', '=', domainID), ('expire_date', '>', today)]):
+                    results.append((partId.plm_service_id, partId.activated_id, partId.domain_id))
+                    found.append(partId.id)
+    
+            for partId in self.search([('node_id', '=', nodeId), ('expire_date', '>', today)]):
+                if partId.id not in found:
+                    results.append((partId.plm_service_id, partId.activated_id, partId.domain_id))
 
         return results
 
@@ -174,73 +176,73 @@ class plm_config_settings(models.Model):
 ###################################################################
 
     @api.model
-    def Create(self, request=[], default=None):
+    def Create(self, request=None, default=None):
         """
             Creates items on DB.
         """
         results=[]
-        
-        objectName, values=request
-        userType=self.env[objectName] if objectName in self.env else None
-        
-        if userType!=None:
-            for valueSet in values:
-                results.append(userType.create(valueSet))
+        if isNotVoid(request):
+            objectName, values=request
+            userType=self.env[objectName] if objectName in self.env else None
+            
+            if userType!=None:
+                for valueSet in values:
+                    results.append(userType.create(valueSet))
         return results
 
     @api.model
-    def Read(self, request=[], default=None):
+    def Read(self, request=None, default=None):
         """
             Read given fields on items on DB.
         """
         results=[]
-        
-        objectName, criteria, fields = request        
-        if len(fields)<1:
-            return results
-        
-        userType=self.env[objectName] if objectName in self.env else None
-        
-        if userType!=False and userType!=None:
-            ids=userType.search(criteria)
-            if ids:
-                tmpData=ids.export_data(fields)
-                if 'datas' in tmpData:
-                    results=tmpData['datas']
+        if isNotVoid(request):
+            objectName, criteria, fields = request        
+            if len(fields)<1:
+                return results
+            
+            userType=self.env[objectName] if objectName in self.env else None
+            
+            if userType!=False and userType!=None:
+                ids=userType.search(criteria)
+                if ids:
+                    tmpData=ids.export_data(fields)
+                    if 'datas' in tmpData:
+                        results=tmpData['datas']
         return results
 
     @api.model
-    def Update(self, request=[], default=None):
+    def Update(self, request=None, default=None):
         """
             Updates items on DB.
         """
-        
-        objectName, criteria, values = request        
-        if len(values)<1:
-            return False        
-        userType=self.env[objectName] if objectName in self.env else None
-        
-        if userType!=None:
-            ids=userType.search(criteria)
-            for oid in ids:
-                oid.write(values)
+        if isNotVoid(request):        
+            objectName, criteria, values = request        
+            if len(values)<1:
+                return False        
+            userType=self.env[objectName] if objectName in self.env else None
+            
+            if userType!=None:
+                ids=userType.search(criteria)
+                for oid in ids:
+                    oid.write(values)
         return False
 
     @api.model
-    def Delete(self, request=[], default=None):
+    def Delete(self, request=None, default=None):
         """
             Remove items from DB.
         """
-        
-        objectName, criteria, values = request        
-        if len(values)<1:
-            return False        
-        userType=self.env[objectName] if objectName in self.env else None
-        
-        if userType!=None:
-            objIDs=userType
-            objIDs |= userType.search(criteria)
-            objIDs.unlink()
+        if isNotVoid(request):
+            objectName, criteria, values = request        
+            if len(values)<1:
+                return False        
+            userType=self.env[objectName] if objectName in self.env else None
+            
+            if userType!=None:
+                objIDs=userType
+                objIDs |= userType.search(criteria)
+                objIDs.unlink()
         return False
     
 ###################################################################
@@ -273,16 +275,17 @@ class plm_config_settings(models.Model):
         return contentFile
 
     @api.model
-    def GetAttachedPDF(self, request=[], default=None):
+    def GetAttachedPDF(self, request=None, default=None):
         """
             Gets attached PDF.          
         """
         ret=""
-        ids=request
-        if ids:
-            docType = self.env['plm.document']
-            documents = docType.browse(ids)
-            ret = docType.getPDFbyDocuments(documents)
+        if isNotVoid(request):
+            ids = request
+            if ids:
+                docType = self.env['plm.document']
+                documents = docType.browse(ids)
+                ret = docType.getPDFbyDocuments(documents)
         return streamPDF(ret)
 
     @api.model
@@ -313,6 +316,13 @@ class plm_config_settings(models.Model):
         return timeNow.strftime(DEFAULT_SERVER_DATETIME_FORMAT), DEFAULT_SERVER_DATETIME_FORMAT
 
     @api.model
+    def CheckConnection(self, request=None, default=None):
+        """
+            Checks connection returning user login, name and signature.
+        """
+        return self.env.uid
+
+    @api.model
     def GetUserSign(self, request=None, default=None):
         """
             Gets the user login, name and signature
@@ -325,10 +335,10 @@ class plm_config_settings(models.Model):
         return ret
 
     @api.model
-    def GetFieldsModel(self, objectName="", default=None):
+    def GetFieldsModel(self, request=None, default=None):
         ret=[]
-        if objectName:
-            ret = list(self.env[objectName]._fields.keys())
+        if request:
+            ret = list(self.env[request]._fields.keys())
         return ret
 
     @api.model
@@ -679,13 +689,13 @@ class plm_config_settings(models.Model):
         return properties
 
     @api.model
-    def GetServiceNodes(self, oids=[], default=None):
+    def GetServiceNodes(self, request=None, default=None):
         """
             Get all Service Ids registered.
         """
         
         message=_("Insert your Activation Code as provided by Codebeex.")
-        ids=self.GetServiceIds(oids, default=default)
+        ids=self.GetServiceIds(request=request, default=default)
         return ids, message
 
     @api.model
@@ -1343,27 +1353,28 @@ class plm_config_settings(models.Model):
         return "{base}/{table}-{uid}-{midmod}.csv".format(base=base_dir, table=tablename, uid=self.env.uid, midmod=midmod)
 
     @api.model
-    def GetTableData(self, request="", default=None):
+    def GetTableData(self, request=None, default=None):
         """
             Gets views data for external Clients.
             Not optimized, usable for Odoo.sh servers, in which
             no Postgresql customization is possible.
         """
-        tablename, = request
-        cr = self.env.cr
-        fieldnames, fieldNames = self.getFieldsData(tablename)
-        select = "SELECT {fieldNames} from {table}".format(table=tablename, fieldNames=fieldNames)
-        lines = []
-        cr.execute(select)
-        results = cr.fetchall()
-        for line in results:
-            lines.append(dict(zip(fieldnames, line)))
-        ret = json.dumps( lines )  
-
+        ret = None
+        if isNotVoid(request):
+            tablename, = request
+            cr = self.env.cr
+            fieldnames, fieldNames = self.getFieldsData(tablename)
+            select = "SELECT {fieldNames} from {table}".format(table=tablename, fieldNames=fieldNames)
+            lines = []
+            cr.execute(select)
+            results = cr.fetchall()
+            for line in results:
+                lines.append(dict(zip(fieldnames, line)))
+            ret = json.dumps( lines )  
         return ret
 
     @api.model
-    def GetUpdateTableData(self, request=[], default=None):
+    def GetUpdateTableData(self, request=None, default=None):
         """
             Gets views data for external Clients.
             Optimized, usable for Odoo.sh servers, in which
@@ -1374,41 +1385,42 @@ class plm_config_settings(models.Model):
         retChg = ""
         select = ""
         cr = self.env.cr
-        tablename, tmp_create_date = request
-        date_creation = datetime.datetime.strptime(tmp_create_date, DEFAULT_SERVER_DATETIME_FORMAT)
-        create_date = date_creation.strftime(DEFAULT_SERVER_DATETIME_FORMAT)   # sanitize date
-        fieldnames, fieldNames = self.getFieldsData(tablename)
-        base_select = "SELECT {fieldNames} from {table}".format(table=tablename, fieldNames=fieldNames)
-        write_date = create_date if (create_date and ('write_date' in fieldnames)) else False
-
-        if create_date:
-            select = base_select + " WHERE create_date >= '{date}'".format(date=create_date)
-
-        if select:
-            lines = []
-            cr.execute(select)
-            results = cr.fetchall()
-            for line in results:
-                lines.append(dict(zip(fieldnames, line)))
-            retCre = json.dumps( lines )  
-            select = ""
-
-        if write_date:
-            select = base_select + " WHERE write_date >= '{write_date}' AND create_date < write_date".format(write_date=write_date)
-
-        if select:
-            lines = []
-            cr.execute(select)
-            results = cr.fetchall()
-            for line in results:
-                lines.append(dict(zip(fieldnames, line)))
-            retChg = json.dumps( lines )  
-            select = ""
-        
-        query = "SELECT id from {table}".format(table=tablename)
-        cr.execute(query)
-        ids = cr.fetchall()
-        retId = list(itertools.chain(*ids))    
+        if isNotVoid(request):
+            tablename, tmp_create_date = request
+            date_creation = datetime.datetime.strptime(tmp_create_date, DEFAULT_SERVER_DATETIME_FORMAT)
+            create_date = date_creation.strftime(DEFAULT_SERVER_DATETIME_FORMAT)   # sanitize date
+            fieldnames, fieldNames = self.getFieldsData(tablename)
+            base_select = "SELECT {fieldNames} from {table}".format(table=tablename, fieldNames=fieldNames)
+            write_date = create_date if (create_date and ('write_date' in fieldnames)) else False
+    
+            if create_date:
+                select = base_select + " WHERE create_date >= '{date}'".format(date=create_date)
+    
+            if select:
+                lines = []
+                cr.execute(select)
+                results = cr.fetchall()
+                for line in results:
+                    lines.append(dict(zip(fieldnames, line)))
+                retCre = json.dumps( lines )  
+                select = ""
+    
+            if write_date:
+                select = base_select + " WHERE write_date >= '{write_date}' AND create_date < write_date".format(write_date=write_date)
+    
+            if select:
+                lines = []
+                cr.execute(select)
+                results = cr.fetchall()
+                for line in results:
+                    lines.append(dict(zip(fieldnames, line)))
+                retChg = json.dumps( lines )  
+                select = ""
+            
+            query = "SELECT id from {table}".format(table=tablename)
+            cr.execute(query)
+            ids = cr.fetchall()
+            retId = list(itertools.chain(*ids))    
 
         return (retCre, retChg, retId)
 
@@ -1643,7 +1655,7 @@ class plm_logging(models.Model):
     file        = fields.Char     (             string='File',           size=64, help="File name (in case of documents).")
     type        = fields.Char     (             string='Type',           size=64, help="Entity Type.")
     op_type     = fields.Char     (             string='Operation Type', size=64, help="Operation Type.")
-    op_note     = fields.Char     (             string='Operation Note', size=64, help="Description of Operation.")
+    op_note     = fields.Char     (             string='Operation Note',          help="Description of Operation.")
     op_date     = fields.Datetime (             string='Operation Date',          help="Operation Date.")
     userid      = fields.Many2one ('res.users', string='Related User', index=True,help="Related User.")
 
